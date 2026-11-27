@@ -1,0 +1,8 @@
+.env
+bin/
+dist/
+tmp/
+artifacts/
+*.log
+.DS_Store
+
