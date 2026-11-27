@@ -11,16 +11,25 @@ import (
 	"syscall"
 	"time"
 
+	"pilot/internal/config"
+	"pilot/internal/health"
 	"pilot/internal/httpapi"
 )
 
 func main() {
-	address := flag.String("address", ":8080", "HTTP listen address")
+	configPath := flag.String("config", "", "configuration file path")
 	flag.Parse()
 
+	cfg, err := config.Load(config.ResolvePath(*configPath))
+	if err != nil {
+		slog.Error("load configuration", "error", err)
+		os.Exit(1)
+	}
+
+	healthChecker := health.NewChecker("pilot-api")
 	server := &http.Server{
-		Addr:              *address,
-		Handler:           httpapi.NewRouter(),
+		Addr:              cfg.Server.Address,
+		Handler:           httpapi.NewRouter(healthChecker),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

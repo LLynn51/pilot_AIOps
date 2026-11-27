@@ -14,12 +14,46 @@ type Envelope struct {
 	Data    any    `json:"data,omitempty"`
 }
 
+type APIError struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+var (
+	ErrNotFound = APIError{
+		Status:  http.StatusNotFound,
+		Code:    "NOT_FOUND",
+		Message: "resource not found",
+	}
+	ErrDependencyUnavailable = APIError{
+		Status:  http.StatusServiceUnavailable,
+		Code:    "DEPENDENCY_UNAVAILABLE",
+		Message: "required dependency is unavailable",
+	}
+	ErrInternal = APIError{
+		Status:  http.StatusInternalServerError,
+		Code:    "INTERNAL",
+		Message: "internal server error",
+	}
+)
+
 // OK writes a successful API response.
 func OK(c *gin.Context, message string, data any) {
 	c.JSON(http.StatusOK, Envelope{
 		Success: true,
 		Code:    "OK",
 		Message: message,
+		Data:    data,
+	})
+}
+
+// Fail writes a public error without exposing internal implementation details.
+func Fail(c *gin.Context, apiErr APIError, data any) {
+	c.JSON(apiErr.Status, Envelope{
+		Success: false,
+		Code:    apiErr.Code,
+		Message: apiErr.Message,
 		Data:    data,
 	})
 }

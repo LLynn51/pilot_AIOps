@@ -1,22 +1,91 @@
 package httpapi
 
-import "github.com/gin-gonic/gin"
+import (
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"pilot/internal/health"
+	webassets "pilot/web"
+)
 
 type liveStatus struct {
 	Status string `json:"status"`
 }
 
 // NewRouter wires the HTTP surface that is currently implemented.
-func NewRouter() *gin.Engine {
+func NewRouter(checker *health.Checker) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
-	router.Use(gin.Recovery())
+	router.Use(recoveryMiddleware())
+	router.GET("/", serveIndex)
+	router.GET("/app.js", serveAsset("app.js", "text/javascript; charset=utf-8"))
+	router.GET("/styles.css", serveAsset("styles.css", "text/css; charset=utf-8"))
 
 	api := router.Group("/api/v1")
 	api.GET("/health/live", func(c *gin.Context) {
 		OK(c, "service is alive", liveStatus{Status: "ok"})
 	})
+	api.GET("/health/ready", func(c *gin.Context) {
+		report := checker.Report(c.Request.Context())
+		if !report.Ready {
+			Fail(c, ErrDependencyUnavailable, report)
+			return
+		}
+		OK(c, "service is ready", report)
+	})
+	api.GET("/health", func(c *gin.Context) {
+		OK(c, "health status", checker.Report(c.Request.Context()))
+	})
+
+	router.NoRoute(func(c *gin.Context) {
+		if c.Request.Method == http.MethodGet &&
+			!strings.HasPrefix(c.Request.URL.Path, "/api/") &&
+			strings.Contains(c.GetHeader("Accept"), "text/html") {
+			serveIndex(c)
+			return
+		}
+		Fail(c, ErrNotFound, nil)
+	})
 
 	return router
+}
+
+func serveIndex(c *gin.Context) {
+	serveEmbedded(c, "index.html", "text/html; charset=utf-8")
+}
+
+func serveAsset(name, contentType string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		serveEmbedded(c, name, contentType)
+	}
+}
+
+func serveEmbedded(c *gin.Context, name, contentType string) {
+	contents, err := webassets.Files.ReadFile(name)
+	if err != nil {
+		slog.Error("read embedded web asset", "name", name, "error", err)
+		Fail(c, ErrInternal, nil)
+		return
+	}
+	c.Header("Cache-Control", "no-cache")
+	c.Data(http.StatusOK, contentType, contents)
+}
+
+func recoveryMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				slog.Error("panic recovered", "panic", recovered)
+				if !c.Writer.Written() {
+					Fail(c, ErrInternal, nil)
+				}
+				c.Abort()
+			}
+		}()
+		c.Next()
+	}
 }
