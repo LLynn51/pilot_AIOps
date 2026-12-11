@@ -35,6 +35,9 @@ const knowledgeSearchForm = document.querySelector('#knowledgeSearchForm');
 const knowledgeQuery = document.querySelector('#knowledgeQuery');
 const knowledgeNotice = document.querySelector('#knowledgeNotice');
 const knowledgeResults = document.querySelector('#knowledgeResults');
+const httpRequestCount = document.querySelector('#httpRequestCount');
+const chatRequestCount = document.querySelector('#chatRequestCount');
+const metricsNotice = document.querySelector('#metricsNotice');
 
 function getOrCreateID(key, prefix) {
   const existing = window.localStorage.getItem(key);
@@ -63,6 +66,27 @@ function showView(name) {
   pageTitle.textContent = view.title;
   pageDescription.textContent = view.description;
   window.history.replaceState(null, '', `#${name}`);
+  if (name === 'observability') loadMetrics();
+}
+
+function sumMetric(text, metricName) {
+  return text.split('\n')
+    .filter((line) => line.startsWith(metricName) && !line.startsWith('#'))
+    .reduce((sum, line) => sum + (Number(line.trim().split(/\s+/).at(-1)) || 0), 0);
+}
+
+async function loadMetrics() {
+  metricsNotice.textContent = '正在读取 /metrics…';
+  try {
+    const response = await fetch('/metrics', { headers: { Accept: 'text/plain' } });
+    if (!response.ok) throw new Error('指标读取失败');
+    const text = await response.text();
+    httpRequestCount.textContent = String(Math.round(sumMetric(text, 'pilot_http_requests_total')));
+    chatRequestCount.textContent = String(Math.round(sumMetric(text, 'pilot_chat_requests_total')));
+    metricsNotice.textContent = '数据来自当前 Pilot 进程，刷新或重新进入本页可更新。';
+  } catch (error) {
+    metricsNotice.textContent = error instanceof Error ? error.message : '指标读取失败';
+  }
 }
 
 function setServiceStatus(state, label) {

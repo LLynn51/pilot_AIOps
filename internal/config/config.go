@@ -21,6 +21,7 @@ type Config struct {
 	Redis         RedisConfig         `yaml:"redis"`
 	Database      DatabaseConfig      `yaml:"database"`
 	Elasticsearch ElasticsearchConfig `yaml:"elasticsearch"`
+	Observability ObservabilityConfig `yaml:"observability"`
 }
 
 type ServerConfig struct {
@@ -74,6 +75,14 @@ type ElasticsearchConfig struct {
 	Password       string   `yaml:"password"`
 	KnowledgeIndex string   `yaml:"knowledge_index"`
 	TimeoutSeconds int      `yaml:"timeout"`
+}
+
+type ObservabilityConfig struct {
+	ServiceName      string  `yaml:"service_name"`
+	MetricsPath      string  `yaml:"metrics_path"`
+	OTLPEndpoint     string  `yaml:"otlp_endpoint"`
+	OTLPInsecure     bool    `yaml:"otlp_insecure"`
+	TraceSampleRatio float64 `yaml:"trace_sample_ratio"`
 }
 
 // ResolvePath applies command line, environment variable, then default precedence.
@@ -138,6 +147,12 @@ func (c Config) validate() error {
 	if len(c.Elasticsearch.Addresses) == 0 || strings.TrimSpace(c.Elasticsearch.Addresses[0]) == "" ||
 		strings.TrimSpace(c.Elasticsearch.KnowledgeIndex) == "" || c.Elasticsearch.TimeoutSeconds <= 0 {
 		return errors.New("elasticsearch configuration is invalid")
+	}
+	if strings.TrimSpace(c.Observability.ServiceName) == "" ||
+		!strings.HasPrefix(c.Observability.MetricsPath, "/") ||
+		strings.TrimSpace(c.Observability.OTLPEndpoint) == "" ||
+		c.Observability.TraceSampleRatio < 0 || c.Observability.TraceSampleRatio > 1 {
+		return errors.New("observability configuration is invalid")
 	}
 	return nil
 }

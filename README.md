@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 6 步：
+第一阶段 / 第 7 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -30,11 +30,15 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - `DELETE /api/v1/knowledge/documents/:id` 文档删除
 - 同步 Chat 自动检索知识并注入 Eino 上下文
 - Redis、MySQL、Elasticsearch readiness 检查
+- Prometheus `/metrics` 暴露 Go、进程、HTTP 与模型调用指标
+- OpenTelemetry OTLP Trace 导出与 W3C Trace Context 传播
+- HTTP 响应 `X-Trace-ID` 与 Eino 模型调用子 span
+- 可观测性工作区读取当前进程真实指标
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 Chat、短期上下文、长期历史与 BM25 RAG 已经接入。SSE、向量召回、工具调用和可观测性数据源尚未接入。
+同步 Chat、会话记忆、BM25 RAG、Prometheus 指标与 OTLP Trace 已经接入。SSE、向量召回、Agent 工具和运行日志索引尚未接入。
 
 ## 运行
 
@@ -50,6 +54,7 @@ go run ./cmd/pilot
 
 ```powershell
 Invoke-RestMethod http://localhost:8080/api/v1/health/live
+Invoke-WebRequest http://localhost:8080/metrics
 ```
 
 同步 Chat API：

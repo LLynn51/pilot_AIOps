@@ -27,12 +27,24 @@ type KnowledgeRoutes struct {
 	Delete gin.HandlerFunc
 }
 
+type ObservabilityRoutes struct {
+	Middleware  gin.HandlerFunc
+	MetricsPath string
+	Metrics     http.Handler
+}
+
 // NewRouter wires the HTTP surface that is currently implemented.
-func NewRouter(checker *health.Checker, chatRoutes ChatRoutes, knowledgeRoutes KnowledgeRoutes) *gin.Engine {
+func NewRouter(checker *health.Checker, chatRoutes ChatRoutes, knowledgeRoutes KnowledgeRoutes, observabilityRoutes ObservabilityRoutes) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
 	router.Use(recoveryMiddleware())
+	if observabilityRoutes.Middleware != nil {
+		router.Use(observabilityRoutes.Middleware)
+	}
+	if observabilityRoutes.Metrics != nil && observabilityRoutes.MetricsPath != "" {
+		router.GET(observabilityRoutes.MetricsPath, gin.WrapH(observabilityRoutes.Metrics))
+	}
 	router.GET("/", serveIndex)
 	router.GET("/app.js", serveAsset("app.js", "text/javascript; charset=utf-8"))
 	router.GET("/styles.css", serveAsset("styles.css", "text/css; charset=utf-8"))

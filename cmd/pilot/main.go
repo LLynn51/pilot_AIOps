@@ -18,6 +18,7 @@ import (
 	"pilot/internal/httpapi"
 	"pilot/internal/knowledge"
 	"pilot/internal/memory"
+	"pilot/internal/observability"
 	"pilot/pkg/envloader"
 	redisclient "pilot/pkg/redis"
 )
@@ -37,6 +38,11 @@ func main() {
 	}
 	startupCtx, startupCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer startupCancel()
+	telemetry, err := observability.New(startupCtx, cfg.Observability)
+	if err != nil {
+		slog.Error("initialize observability", "error", err)
+		os.Exit(1)
+	}
 
 	redisClient, err := redisclient.New(startupCtx, cfg.Redis)
 	if err != nil {
@@ -74,7 +80,7 @@ func main() {
 	shortTerm := memory.NewShortTermMemory(redisClient, cfg.Redis.Memory)
 	history := memory.NewConversationHistoryManager(db)
 	chatController := controller.NewChatController(
-		chatModel,
+		telemetry.WrapChatProvider(chatModel, cfg.LLM.MainModel.Model),
 		shortTerm,
 		history,
 		knowledgeStore,
@@ -92,6 +98,8 @@ func main() {
 			Chat: chatController.Chat, GetHistory: chatController.GetHistory, ClearHistory: chatController.ClearHistory,
 		}, httpapi.KnowledgeRoutes{
 			Upsert: knowledgeController.Upsert, Search: knowledgeController.Search, Delete: knowledgeController.Delete,
+		}, httpapi.ObservabilityRoutes{
+			Middleware: telemetry.HTTPMiddleware(), MetricsPath: cfg.Observability.MetricsPath, Metrics: telemetry.MetricsHandler(),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -118,6 +126,11 @@ func main() {
 	if err := server.Shutdown(stopCtx); err != nil {
 		slog.Error("Pilot API shutdown failed", "error", err)
 		os.Exit(1)
+	}
+	telemetryCtx, telemetryCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer telemetryCancel()
+	if err := telemetry.Shutdown(telemetryCtx); err != nil {
+		slog.Warn("flush telemetry failed", "error", err)
 	}
 
 	slog.Info("Pilot API stopped")

@@ -67,6 +67,17 @@ func TestLoadRejectsInvalidElasticsearchConfig(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsInvalidObservabilityConfig(t *testing.T) {
+	contents := "server:\n  address: :8080\n  env: test\nagent:\n  timeout: 30\n" +
+		validRedisYAML + validDatabaseYAML + validElasticsearchYAML +
+		"observability:\n  service_name: pilot-api\n  metrics_path: metrics\n  otlp_endpoint: 127.0.0.1:4318\n  trace_sample_ratio: 1.0\n"
+	path := writeConfig(t, contents)
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "observability configuration is invalid") {
+		t.Fatalf("Load() error = %v, want invalid-observability error", err)
+	}
+}
+
 func TestResolvePathPrecedence(t *testing.T) {
 	t.Setenv("PILOT_CONFIG", "from-env.yaml")
 	if got := ResolvePath("from-flag.yaml"); got != "from-flag.yaml" {
@@ -93,7 +104,8 @@ func writeConfig(t *testing.T, contents string) string {
 const validRedisYAML = "redis:\n  addr: 127.0.0.1:6379\n  pool_size: 10\n  memory:\n    ttl: 60\n    max_messages: 10\n"
 const validDatabaseYAML = "database:\n  host: 127.0.0.1\n  port: 3306\n  user: root\n  name: pilot\n  max_idle_conns: 2\n  max_open_conns: 5\n  conn_max_lifetime: 60\n"
 const validElasticsearchYAML = "elasticsearch:\n  addresses:\n    - http://127.0.0.1:9200\n  knowledge_index: pilot_knowledge\n  timeout: 10\n"
+const validObservabilityYAML = "observability:\n  service_name: pilot-api\n  metrics_path: /metrics\n  otlp_endpoint: 127.0.0.1:4318\n  otlp_insecure: true\n  trace_sample_ratio: 1.0\n"
 
 func withDataConfig(contents string) string {
-	return contents + validRedisYAML + validDatabaseYAML + validElasticsearchYAML
+	return contents + validRedisYAML + validDatabaseYAML + validElasticsearchYAML + validObservabilityYAML
 }

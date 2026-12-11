@@ -36,7 +36,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span class="version">CORE · STEP 06</span>
+          <span class="version">CORE · STEP 07</span>
           <span id="serviceStatus" class="status-chip is-checking" role="status" aria-live="polite">
             <span class="status-dot"></span>
             正在检查服务
@@ -104,13 +104,14 @@
               <span class="section-tag">OBSERVABILITY</span>
               <h2>可观测性概览</h2>
             </div>
-            <span class="stage-badge">数据源待接入</span>
+            <span class="stage-badge is-live">Prometheus · OTLP</span>
           </div>
           <div class="metric-grid">
-            <article><span>请求速率</span><strong>—</strong><small>Prometheus</small></article>
-            <article><span>错误日志</span><strong>—</strong><small>Elasticsearch</small></article>
-            <article><span>链路耗时</span><strong>—</strong><small>Jaeger</small></article>
+            <article><span>HTTP 请求</span><strong id="httpRequestCount">—</strong><small>pilot_http_requests_total</small></article>
+            <article><span>模型调用</span><strong id="chatRequestCount">—</strong><small>pilot_chat_requests_total</small></article>
+            <article><span>链路导出</span><strong id="traceExportStatus">OTLP</strong><small>Trace ID 随响应返回</small></article>
           </div>
+          <p id="metricsNotice" class="knowledge-notice" aria-live="polite">切换到本页时读取实时 Prometheus 指标。</p>
         </section>
 
         <section id="view-knowledge" class="view-panel" data-panel="knowledge" hidden>

@@ -40,3 +40,10 @@ elasticsearch:
   knowledge_index: "pilot_knowledge"
   timeout: 10
 
+observability:
+  service_name: "pilot-api"
+  metrics_path: "/metrics"
+  otlp_endpoint: "127.0.0.1:4318"
+  otlp_insecure: true
+  trace_sample_ratio: 1.0
+
