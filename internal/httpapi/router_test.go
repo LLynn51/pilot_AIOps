@@ -59,7 +59,7 @@ func TestReadyReturnsStableErrorWhenDependencyFails(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil)
 
-	NewRouter(checker, ChatRoutes{}).ServeHTTP(recorder, request)
+	NewRouter(checker, ChatRoutes{}, KnowledgeRoutes{}).ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
@@ -145,7 +145,7 @@ func TestRegistersSynchronousChatRoute(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/chat", strings.NewReader(`{}`))
 	router := NewRouter(health.NewChecker("pilot-api"), ChatRoutes{Chat: func(c *gin.Context) {
 		OK(c, "chat test", "answer")
-	}})
+	}}, KnowledgeRoutes{})
 
 	router.ServeHTTP(recorder, request)
 
@@ -181,5 +181,5 @@ func TestRecoveryReturnsStableInternalError(t *testing.T) {
 }
 
 func newTestRouter() http.Handler {
-	return NewRouter(health.NewChecker("pilot-api"), ChatRoutes{})
+	return NewRouter(health.NewChecker("pilot-api"), ChatRoutes{}, KnowledgeRoutes{})
 }

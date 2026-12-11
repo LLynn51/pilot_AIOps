@@ -26,6 +26,15 @@ const sendMessage = document.querySelector('#sendMessage');
 const sessionMeta = document.querySelector('#sessionMeta');
 const loadHistoryButton = document.querySelector('#loadHistory');
 const clearHistoryButton = document.querySelector('#clearHistory');
+const knowledgeForm = document.querySelector('#knowledgeForm');
+const knowledgeTitle = document.querySelector('#knowledgeTitle');
+const knowledgeSource = document.querySelector('#knowledgeSource');
+const knowledgeContent = document.querySelector('#knowledgeContent');
+const saveKnowledge = document.querySelector('#saveKnowledge');
+const knowledgeSearchForm = document.querySelector('#knowledgeSearchForm');
+const knowledgeQuery = document.querySelector('#knowledgeQuery');
+const knowledgeNotice = document.querySelector('#knowledgeNotice');
+const knowledgeResults = document.querySelector('#knowledgeResults');
 
 function getOrCreateID(key, prefix) {
   const existing = window.localStorage.getItem(key);
@@ -101,7 +110,88 @@ function appendMessage(role, content) {
 
 function resetMessages() {
   chatMessages.replaceChildren();
-  appendMessage('system', '同步对话已接入 Eino，并使用 Redis 上下文和 MySQL 历史。工具、RAG 与可观测性数据源尚未接入。');
+  appendMessage('system', '同步对话已接入 Eino、会话记忆与 Elasticsearch 知识检索。可观测性工具将在下一步接入。');
+}
+
+function renderKnowledgeResults(results) {
+  knowledgeResults.replaceChildren();
+  results.forEach((result) => {
+    const article = document.createElement('article');
+    const heading = document.createElement('div');
+    const title = document.createElement('h3');
+    const score = document.createElement('span');
+    const source = document.createElement('small');
+    const content = document.createElement('p');
+    const remove = document.createElement('button');
+    const document = result.document || {};
+    title.textContent = document.title || '未命名文档';
+    score.textContent = `相关度 ${Number(result.score || 0).toFixed(2)}`;
+    source.textContent = document.source || document.id || '知识库';
+    content.textContent = document.content || '';
+    remove.type = 'button';
+    remove.className = 'text-button is-danger';
+    remove.textContent = '删除';
+    remove.addEventListener('click', async () => {
+      if (!document.id) return;
+      remove.disabled = true;
+      try {
+        const response = await fetch(`/api/v1/knowledge/documents/${encodeURIComponent(document.id)}`, { method: 'DELETE' });
+        const payload = await response.json();
+        if (!response.ok || !payload.success) throw new Error(payload.message || '删除失败');
+        article.remove();
+        knowledgeNotice.textContent = '文档已从索引删除。';
+      } catch (error) {
+        knowledgeNotice.textContent = error instanceof Error ? error.message : '删除失败';
+        remove.disabled = false;
+      }
+    });
+    heading.append(title, score);
+    article.append(heading, source, content, remove);
+    knowledgeResults.append(article);
+  });
+}
+
+async function submitKnowledge(event) {
+  event.preventDefault();
+  saveKnowledge.disabled = true;
+  try {
+    const response = await fetch('/api/v1/knowledge/documents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        title: knowledgeTitle.value.trim(),
+        source: knowledgeSource.value.trim(),
+        content: knowledgeContent.value.trim(),
+      }),
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.success) throw new Error(payload.message || '写入失败');
+    knowledgeNotice.textContent = `已写入：${payload.data.title}`;
+    knowledgeForm.reset();
+  } catch (error) {
+    knowledgeNotice.textContent = error instanceof Error ? error.message : '写入失败';
+  } finally {
+    saveKnowledge.disabled = false;
+  }
+}
+
+async function searchKnowledge(event) {
+  event.preventDefault();
+  const query = knowledgeQuery.value.trim();
+  if (!query) return;
+  knowledgeNotice.textContent = '正在检索…';
+  try {
+    const params = new URLSearchParams({ q: query, limit: '10' });
+    const response = await fetch(`/api/v1/knowledge/search?${params}`, { headers: { Accept: 'application/json' } });
+    const payload = await response.json();
+    if (!response.ok || !payload.success || !Array.isArray(payload.data)) {
+      throw new Error(payload.message || '检索失败');
+    }
+    renderKnowledgeResults(payload.data);
+    knowledgeNotice.textContent = payload.data.length ? `找到 ${payload.data.length} 条结果。` : '没有找到相关文档。';
+  } catch (error) {
+    knowledgeNotice.textContent = error instanceof Error ? error.message : '检索失败';
+  }
 }
 
 async function loadHistory() {
@@ -183,6 +273,8 @@ refreshHealth.addEventListener('click', loadHealth);
 chatForm.addEventListener('submit', submitChat);
 loadHistoryButton.addEventListener('click', loadHistory);
 clearHistoryButton.addEventListener('click', clearHistory);
+knowledgeForm.addEventListener('submit', submitKnowledge);
+knowledgeSearchForm.addEventListener('submit', searchKnowledge);
 chatInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();

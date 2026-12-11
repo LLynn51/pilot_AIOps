@@ -15,11 +15,12 @@ const DefaultPath = "manifest/config/config.yaml"
 // Config is the complete application configuration currently supported.
 // yaml.Decoder.KnownFields makes this structure the source of truth.
 type Config struct {
-	Server   ServerConfig   `yaml:"server"`
-	LLM      LLMConfig      `yaml:"llm"`
-	Agent    AgentConfig    `yaml:"agent"`
-	Redis    RedisConfig    `yaml:"redis"`
-	Database DatabaseConfig `yaml:"database"`
+	Server        ServerConfig        `yaml:"server"`
+	LLM           LLMConfig           `yaml:"llm"`
+	Agent         AgentConfig         `yaml:"agent"`
+	Redis         RedisConfig         `yaml:"redis"`
+	Database      DatabaseConfig      `yaml:"database"`
+	Elasticsearch ElasticsearchConfig `yaml:"elasticsearch"`
 }
 
 type ServerConfig struct {
@@ -65,6 +66,14 @@ type DatabaseConfig struct {
 	MaxIdleConns           int    `yaml:"max_idle_conns"`
 	MaxOpenConns           int    `yaml:"max_open_conns"`
 	ConnMaxLifetimeSeconds int    `yaml:"conn_max_lifetime"`
+}
+
+type ElasticsearchConfig struct {
+	Addresses      []string `yaml:"addresses"`
+	Username       string   `yaml:"username"`
+	Password       string   `yaml:"password"`
+	KnowledgeIndex string   `yaml:"knowledge_index"`
+	TimeoutSeconds int      `yaml:"timeout"`
 }
 
 // ResolvePath applies command line, environment variable, then default precedence.
@@ -125,6 +134,10 @@ func (c Config) validate() error {
 		c.Database.MaxIdleConns < 0 || c.Database.MaxOpenConns <= 0 ||
 		c.Database.ConnMaxLifetimeSeconds <= 0 {
 		return errors.New("database configuration is invalid")
+	}
+	if len(c.Elasticsearch.Addresses) == 0 || strings.TrimSpace(c.Elasticsearch.Addresses[0]) == "" ||
+		strings.TrimSpace(c.Elasticsearch.KnowledgeIndex) == "" || c.Elasticsearch.TimeoutSeconds <= 0 {
+		return errors.New("elasticsearch configuration is invalid")
 	}
 	return nil
 }

@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 5 步：
+第一阶段 / 第 6 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -24,22 +24,27 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - MySQL 长期会话历史与自动迁移
 - `GET /api/v1/chat/history` 历史查询
 - `DELETE /api/v1/chat/history` 会话清理
-- Redis、MySQL readiness 检查
+- Elasticsearch 知识索引自动创建
+- `POST /api/v1/knowledge/documents` 文档写入
+- `GET /api/v1/knowledge/search` BM25 检索
+- `DELETE /api/v1/knowledge/documents/:id` 文档删除
+- 同步 Chat 自动检索知识并注入 Eino 上下文
+- Redis、MySQL、Elasticsearch readiness 检查
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 Chat、短期上下文和长期历史已经接入。SSE、工具调用、RAG 和可观测性数据源尚未接入。
+同步 Chat、短期上下文、长期历史与 BM25 RAG 已经接入。SSE、向量召回、工具调用和可观测性数据源尚未接入。
 
 ## 运行
 
 ```powershell
 Copy-Item .env.example .env
-# 编辑 .env，填写 DASHSCOPE_API_KEY、MYSQL_ROOT_PASSWORD；按需填写 REDIS_PASSWORD
+# 编辑 .env，填写 DASHSCOPE_API_KEY、MYSQL_ROOT_PASSWORD、ELASTICSEARCH_PASSWORD；按需填写 REDIS_PASSWORD
 go run ./cmd/pilot
 ```
 
-服务启动时会连接 Redis 和 MySQL，并自动迁移 `conversation_histories` 表；任一核心依赖不可用都会阻止启动。连接地址和连接池参数位于 `manifest/config/config.yaml`。
+服务启动时会连接 Redis、MySQL 和 Elasticsearch，自动迁移 `conversation_histories` 表并创建 `pilot_knowledge` 索引；任一核心依赖不可用都会阻止启动。连接参数位于 `manifest/config/config.yaml`。
 
 服务默认监听 `http://localhost:8080`。浏览器打开该地址即可进入 Pilot Console。验证存活接口：
 
@@ -56,6 +61,18 @@ $body = @{
   query = "线上 API 延迟升高时应该如何排查？"
 } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/chat -ContentType "application/json" -Body $body
+```
+
+写入并检索知识：
+
+```powershell
+$document = @{
+  title = "API 延迟排查手册"
+  source = "runbook"
+  content = "先检查错误率、P95 延迟和下游依赖耗时。"
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/knowledge/documents -ContentType "application/json" -Body $document
+Invoke-RestMethod "http://localhost:8080/api/v1/knowledge/search?q=延迟&limit=10"
 ```
 
 配置路径优先级为 `-config`、`PILOT_CONFIG`、`manifest/config/config.yaml`。例如：

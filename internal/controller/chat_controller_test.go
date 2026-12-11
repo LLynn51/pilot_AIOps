@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"pilot/internal/ai/chat"
+	"pilot/internal/knowledge"
 	"pilot/internal/memory"
 	"pilot/pkg/types"
 )
@@ -51,6 +52,15 @@ type stubHistory struct {
 	messages []memory.ConversationHistory
 	saved    []memory.ConversationHistory
 	cleared  bool
+}
+
+type stubRetriever struct {
+	results []knowledge.SearchResult
+	err     error
+}
+
+func (s *stubRetriever) Search(context.Context, string, int) ([]knowledge.SearchResult, error) {
+	return s.results, s.err
 }
 
 func (s *stubHistory) SaveMessage(_ context.Context, userID, sessionID, role, content string) error {
@@ -104,6 +114,22 @@ func TestChatLoadsContextAndPersistsTurn(t *testing.T) {
 	}
 }
 
+func TestChatInjectsRetrievedKnowledge(t *testing.T) {
+	provider := &stubProvider{answer: "answer"}
+	retriever := &stubRetriever{results: []knowledge.SearchResult{{Document: knowledge.Document{
+		Title: "API 延迟手册", Source: "runbook", Content: "先检查错误率和下游耗时。",
+	}}}}
+	recorder := performChatRequestWithDependencies(t, provider, nil, nil, retriever,
+		`{"user_id":"u","session_id":"s","query":"如何排查延迟"}`)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", recorder.Code, recorder.Body.String())
+	}
+	if len(provider.lastMessages) != 2 || provider.lastMessages[0].Role != chat.RoleSystem ||
+		!strings.Contains(provider.lastMessages[0].Content, "API 延迟手册") {
+		t.Fatalf("provider messages = %+v", provider.lastMessages)
+	}
+}
+
 func TestChatFailsWhenContextStoreIsUnavailable(t *testing.T) {
 	provider := &stubProvider{answer: "unused"}
 	recorder := performChatRequestWithStores(t, provider, &stubShortTerm{getErr: errors.New("redis down")}, nil,
@@ -141,7 +167,7 @@ func TestChatMapsProviderFailureToPublicUpstreamError(t *testing.T) {
 func TestGetAndClearHistory(t *testing.T) {
 	shortTerm := &stubShortTerm{}
 	history := &stubHistory{messages: []memory.ConversationHistory{{Role: "assistant", Content: "stored answer"}}}
-	controller := NewChatController(&stubProvider{}, shortTerm, history, 0)
+	controller := NewChatController(&stubProvider{}, shortTerm, history, nil, 0)
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.GET("/api/v1/chat/history", controller.GetHistory)
@@ -167,10 +193,14 @@ func performChatRequest(t *testing.T, provider *stubProvider, body string) *http
 }
 
 func performChatRequestWithStores(t *testing.T, provider *stubProvider, shortTerm ShortTermStore, history HistoryStore, body string) *httptest.ResponseRecorder {
+	return performChatRequestWithDependencies(t, provider, shortTerm, history, nil, body)
+}
+
+func performChatRequestWithDependencies(t *testing.T, provider *stubProvider, shortTerm ShortTermStore, history HistoryStore, retriever KnowledgeRetriever, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
-	router.POST("/api/v1/chat", NewChatController(provider, shortTerm, history, 0).Chat)
+	router.POST("/api/v1/chat", NewChatController(provider, shortTerm, history, retriever, 0).Chat)
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/chat", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")

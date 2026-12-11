@@ -16,6 +16,7 @@ import (
 	"pilot/internal/controller"
 	"pilot/internal/health"
 	"pilot/internal/httpapi"
+	"pilot/internal/knowledge"
 	"pilot/internal/memory"
 	"pilot/pkg/envloader"
 	redisclient "pilot/pkg/redis"
@@ -59,6 +60,12 @@ func main() {
 		}
 	}()
 
+	knowledgeStore, err := knowledge.NewStore(startupCtx, cfg.Elasticsearch)
+	if err != nil {
+		slog.Error("initialize Elasticsearch knowledge store", "error", err)
+		os.Exit(1)
+	}
+
 	chatModel, err := models.NewChatModel(context.Background(), cfg.LLM.MainModel)
 	if err != nil {
 		slog.Error("initialize chat model", "error", err)
@@ -70,16 +77,21 @@ func main() {
 		chatModel,
 		shortTerm,
 		history,
+		knowledgeStore,
 		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
 	)
+	knowledgeController := controller.NewKnowledgeController(knowledgeStore)
 	healthChecker := health.NewChecker("pilot-api",
 		health.Dependency{Name: "redis", Check: redisClient.Ping},
 		health.Dependency{Name: "mysql", Check: func(ctx context.Context) error { return memory.PingDB(ctx, db) }},
+		health.Dependency{Name: "elasticsearch", Check: knowledgeStore.Ping},
 	)
 	server := &http.Server{
 		Addr: cfg.Server.Address,
 		Handler: httpapi.NewRouter(healthChecker, httpapi.ChatRoutes{
 			Chat: chatController.Chat, GetHistory: chatController.GetHistory, ClearHistory: chatController.ClearHistory,
+		}, httpapi.KnowledgeRoutes{
+			Upsert: knowledgeController.Upsert, Search: knowledgeController.Search, Delete: knowledgeController.Delete,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

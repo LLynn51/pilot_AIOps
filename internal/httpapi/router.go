@@ -21,8 +21,14 @@ type ChatRoutes struct {
 	ClearHistory gin.HandlerFunc
 }
 
+type KnowledgeRoutes struct {
+	Upsert gin.HandlerFunc
+	Search gin.HandlerFunc
+	Delete gin.HandlerFunc
+}
+
 // NewRouter wires the HTTP surface that is currently implemented.
-func NewRouter(checker *health.Checker, chatRoutes ChatRoutes) *gin.Engine {
+func NewRouter(checker *health.Checker, chatRoutes ChatRoutes, knowledgeRoutes KnowledgeRoutes) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
@@ -54,6 +60,15 @@ func NewRouter(checker *health.Checker, chatRoutes ChatRoutes) *gin.Engine {
 	}
 	if chatRoutes.ClearHistory != nil {
 		api.DELETE("/chat/history", chatRoutes.ClearHistory)
+	}
+	if knowledgeRoutes.Upsert != nil {
+		api.POST("/knowledge/documents", knowledgeRoutes.Upsert)
+	}
+	if knowledgeRoutes.Search != nil {
+		api.GET("/knowledge/search", knowledgeRoutes.Search)
+	}
+	if knowledgeRoutes.Delete != nil {
+		api.DELETE("/knowledge/documents/:id", knowledgeRoutes.Delete)
 	}
 
 	router.NoRoute(func(c *gin.Context) {

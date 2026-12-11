@@ -32,3 +32,11 @@ database:
   max_open_conns: 100
   conn_max_lifetime: 3600
 
+elasticsearch:
+  addresses:
+    - "http://127.0.0.1:9200"
+  username: "elastic"
+  password: "${ELASTICSEARCH_PASSWORD}"
+  knowledge_index: "pilot_knowledge"
+  timeout: 10
+

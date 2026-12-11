@@ -36,7 +36,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span class="version">CORE · STEP 04</span>
+          <span class="version">CORE · STEP 06</span>
           <span id="serviceStatus" class="status-chip is-checking" role="status" aria-live="polite">
             <span class="status-dot"></span>
             正在检查服务
@@ -62,7 +62,7 @@
           </div>
           <div class="hero-stats" aria-label="当前能力概览">
             <div><strong>3</strong><span>工作空间</span></div>
-            <div><strong>3</strong><span>健康接口</span></div>
+            <div><strong>3</strong><span>数据依赖</span></div>
             <div><strong>1</strong><span>模型接入</span></div>
           </div>
         </section>
@@ -84,7 +84,7 @@
               <span class="message-avatar">SYS</span>
               <div>
                 <small>Pilot</small>
-                <p>同步对话已接入 Eino，并使用 Redis 上下文和 MySQL 历史。工具、RAG 与可观测性数据源尚未接入。</p>
+                <p>同步对话已接入 Eino、会话记忆与 Elasticsearch 知识检索。可观测性工具将在下一步接入。</p>
               </div>
             </article>
           </div>
@@ -119,12 +119,28 @@
               <span class="section-tag">KNOWLEDGE</span>
               <h2>知识库</h2>
             </div>
-            <span class="stage-badge">RAG 待接入</span>
+              <span class="stage-badge is-live">Elasticsearch · BM25</span>
           </div>
-          <div class="empty-state compact">
-            <span class="empty-icon">KB</span>
-            <h3>尚未建立知识索引</h3>
-            <p>后续将依次加入文档切块、BM25、向量召回、RRF 融合和重排。</p>
+          <div class="knowledge-grid">
+            <form id="knowledgeForm" class="knowledge-form">
+              <h3>写入知识</h3>
+              <label for="knowledgeTitle">标题</label>
+              <input id="knowledgeTitle" maxlength="200" placeholder="例如：API 延迟排查手册" required />
+              <label for="knowledgeSource">来源</label>
+              <input id="knowledgeSource" maxlength="300" placeholder="runbook / wiki / incident-2026-01" />
+              <label for="knowledgeContent">正文</label>
+              <textarea id="knowledgeContent" maxlength="100000" rows="8" placeholder="粘贴可复用的排障经验与操作步骤" required></textarea>
+              <button id="saveKnowledge" class="send-button" type="submit">写入索引</button>
+            </form>
+            <div class="knowledge-search">
+              <form id="knowledgeSearchForm" class="search-bar">
+                <label class="sr-only" for="knowledgeQuery">检索知识库</label>
+                <input id="knowledgeQuery" maxlength="1000" placeholder="搜索知识库" required />
+                <button class="ghost-button" type="submit">检索</button>
+              </form>
+              <p id="knowledgeNotice" class="knowledge-notice" aria-live="polite">写入文档后，可在这里验证 BM25 检索结果。</p>
+              <div id="knowledgeResults" class="knowledge-results"></div>
+            </div>
           </div>
         </section>
       </main>
