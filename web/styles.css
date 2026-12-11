@@ -165,6 +165,11 @@ h1 { margin-bottom: 7px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.04
 .view-panel[hidden] { display: none; }
 .panel-heading { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
 .panel-heading h2 { margin-bottom: 0; font-size: 23px; }
+.panel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-items: center; }
+.text-button { padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; color: #496b65; background: #fff; font-size: 11px; cursor: pointer; }
+.text-button:hover { border-color: rgba(24, 63, 61, .26); }
+.text-button.is-danger { color: #9b4d4d; }
+.text-button:disabled { cursor: wait; opacity: .55; }
 .stage-badge { padding: 7px 10px; border-radius: 999px; color: #806044; background: #fff0e3; font-size: 11px; font-weight: 700; }
 .stage-badge.is-live { color: #1d6c52; background: var(--mint-soft); }
 
@@ -238,6 +243,7 @@ h1 { margin-bottom: 7px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.04
   .hero-stats span { margin: 0; }
   .view-panel { padding: 20px; }
   .panel-heading { display: block; }
+  .panel-actions { justify-content: flex-start; margin-top: 12px; }
   .stage-badge { display: inline-block; margin-top: 12px; }
   .chat-messages { padding: 12px; }
   .message > div { max-width: 100%; }

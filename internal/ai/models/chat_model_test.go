@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"pilot/internal/ai/chat"
 	"pilot/internal/config"
 )
 
@@ -68,12 +69,20 @@ func TestChatModelGenerateUsesOpenAICompatibleProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewChatModel() error = %v", err)
 	}
-	answer, err := model.Generate(context.Background(), "hello")
+	answer, err := model.Generate(context.Background(), []chat.Message{{Role: chat.RoleUser, Content: "hello"}})
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
 	if !requestSeen.Load() || answer != "verified answer" {
 		t.Fatalf("request seen = %v, answer = %q", requestSeen.Load(), answer)
+	}
+}
+
+func TestChatModelRejectsUnknownRole(t *testing.T) {
+	model := &ChatModel{}
+	_, err := model.Generate(context.Background(), []chat.Message{{Role: "tool", Content: "result"}})
+	if err == nil || !strings.Contains(err.Error(), "unsupported chat role") {
+		t.Fatalf("Generate() error = %v", err)
 	}
 }
 

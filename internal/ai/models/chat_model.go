@@ -9,6 +9,7 @@ import (
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/schema"
 
+	"pilot/internal/ai/chat"
 	"pilot/internal/config"
 )
 
@@ -53,11 +54,30 @@ func NewChatModel(ctx context.Context, cfg config.ModelConfig) (*ChatModel, erro
 	return &ChatModel{model: model}, nil
 }
 
-func (m *ChatModel) Generate(ctx context.Context, query string) (string, error) {
-	response, err := m.model.Generate(ctx, []*schema.Message{
-		schema.SystemMessage(systemPrompt),
-		schema.UserMessage(query),
-	})
+func (m *ChatModel) Generate(ctx context.Context, messages []chat.Message) (string, error) {
+	modelMessages := make([]*schema.Message, 0, len(messages)+1)
+	modelMessages = append(modelMessages, schema.SystemMessage(systemPrompt))
+	for _, message := range messages {
+		content := strings.TrimSpace(message.Content)
+		if content == "" {
+			continue
+		}
+		switch message.Role {
+		case chat.RoleSystem:
+			modelMessages = append(modelMessages, schema.SystemMessage(content))
+		case chat.RoleUser:
+			modelMessages = append(modelMessages, schema.UserMessage(content))
+		case chat.RoleAssistant:
+			modelMessages = append(modelMessages, schema.AssistantMessage(content, nil))
+		default:
+			return "", fmt.Errorf("unsupported chat role %q", message.Role)
+		}
+	}
+	if len(modelMessages) == 1 {
+		return "", errors.New("chat messages are empty")
+	}
+
+	response, err := m.model.Generate(ctx, modelMessages)
 	if err != nil {
 		return "", fmt.Errorf("generate model response: %w", err)
 	}

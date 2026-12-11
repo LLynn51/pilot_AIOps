@@ -16,7 +16,9 @@ import (
 	"pilot/internal/controller"
 	"pilot/internal/health"
 	"pilot/internal/httpapi"
+	"pilot/internal/memory"
 	"pilot/pkg/envloader"
+	redisclient "pilot/pkg/redis"
 )
 
 func main() {
@@ -32,20 +34,53 @@ func main() {
 		slog.Error("load configuration", "error", err)
 		os.Exit(1)
 	}
+	startupCtx, startupCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer startupCancel()
+
+	redisClient, err := redisclient.New(startupCtx, cfg.Redis)
+	if err != nil {
+		slog.Error("initialize redis", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if closeErr := redisClient.Close(); closeErr != nil {
+			slog.Warn("close redis", "error", closeErr)
+		}
+	}()
+
+	db, err := memory.OpenDB(startupCtx, cfg.Database)
+	if err != nil {
+		slog.Error("initialize mysql", "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if closeErr := memory.CloseDB(db); closeErr != nil {
+			slog.Warn("close mysql", "error", closeErr)
+		}
+	}()
 
 	chatModel, err := models.NewChatModel(context.Background(), cfg.LLM.MainModel)
 	if err != nil {
 		slog.Error("initialize chat model", "error", err)
 		os.Exit(1)
 	}
+	shortTerm := memory.NewShortTermMemory(redisClient, cfg.Redis.Memory)
+	history := memory.NewConversationHistoryManager(db)
 	chatController := controller.NewChatController(
 		chatModel,
+		shortTerm,
+		history,
 		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
 	)
-	healthChecker := health.NewChecker("pilot-api")
+	healthChecker := health.NewChecker("pilot-api",
+		health.Dependency{Name: "redis", Check: redisClient.Ping},
+		health.Dependency{Name: "mysql", Check: func(ctx context.Context) error { return memory.PingDB(ctx, db) }},
+	)
 	server := &http.Server{
-		Addr:              cfg.Server.Address,
-		Handler:           httpapi.NewRouter(healthChecker, chatController.Chat),
+		Addr: cfg.Server.Address,
+		Handler: httpapi.NewRouter(healthChecker, httpapi.ChatRoutes{
+			Chat: chatController.Chat, GetHistory: chatController.GetHistory, ClearHistory: chatController.ClearHistory,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

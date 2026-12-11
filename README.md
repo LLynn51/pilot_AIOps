@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 4 步：
+第一阶段 / 第 5 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -20,19 +20,26 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - DashScope `qwen-plus` 模型配置
 - `POST /api/v1/chat` 同步对话接口
 - 浏览器同步对话表单与安全文本渲染
+- Redis 短期会话上下文
+- MySQL 长期会话历史与自动迁移
+- `GET /api/v1/chat/history` 历史查询
+- `DELETE /api/v1/chat/history` 会话清理
+- Redis、MySQL readiness 检查
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 Chat 已接入真实模型。SSE、会话记忆、工具调用、RAG 和可观测性数据源尚未接入。
+同步 Chat、短期上下文和长期历史已经接入。SSE、工具调用、RAG 和可观测性数据源尚未接入。
 
 ## 运行
 
 ```powershell
 Copy-Item .env.example .env
-# 编辑 .env，填写 DASHSCOPE_API_KEY
+# 编辑 .env，填写 DASHSCOPE_API_KEY、MYSQL_ROOT_PASSWORD；按需填写 REDIS_PASSWORD
 go run ./cmd/pilot
 ```
+
+服务启动时会连接 Redis 和 MySQL，并自动迁移 `conversation_histories` 表；任一核心依赖不可用都会阻止启动。连接地址和连接池参数位于 `manifest/config/config.yaml`。
 
 服务默认监听 `http://localhost:8080`。浏览器打开该地址即可进入 Pilot Console。验证存活接口：
 

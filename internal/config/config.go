@@ -15,9 +15,11 @@ const DefaultPath = "manifest/config/config.yaml"
 // Config is the complete application configuration currently supported.
 // yaml.Decoder.KnownFields makes this structure the source of truth.
 type Config struct {
-	Server ServerConfig `yaml:"server"`
-	LLM    LLMConfig    `yaml:"llm"`
-	Agent  AgentConfig  `yaml:"agent"`
+	Server   ServerConfig   `yaml:"server"`
+	LLM      LLMConfig      `yaml:"llm"`
+	Agent    AgentConfig    `yaml:"agent"`
+	Redis    RedisConfig    `yaml:"redis"`
+	Database DatabaseConfig `yaml:"database"`
 }
 
 type ServerConfig struct {
@@ -39,6 +41,30 @@ type ModelConfig struct {
 
 type AgentConfig struct {
 	TimeoutSeconds int `yaml:"timeout"`
+}
+
+type RedisConfig struct {
+	Addr     string            `yaml:"addr"`
+	Password string            `yaml:"password"`
+	DB       int               `yaml:"db"`
+	PoolSize int               `yaml:"pool_size"`
+	Memory   RedisMemoryConfig `yaml:"memory"`
+}
+
+type RedisMemoryConfig struct {
+	TTLSeconds  int `yaml:"ttl"`
+	MaxMessages int `yaml:"max_messages"`
+}
+
+type DatabaseConfig struct {
+	Host                   string `yaml:"host"`
+	Port                   int    `yaml:"port"`
+	User                   string `yaml:"user"`
+	Password               string `yaml:"password"`
+	Name                   string `yaml:"name"`
+	MaxIdleConns           int    `yaml:"max_idle_conns"`
+	MaxOpenConns           int    `yaml:"max_open_conns"`
+	ConnMaxLifetimeSeconds int    `yaml:"conn_max_lifetime"`
 }
 
 // ResolvePath applies command line, environment variable, then default precedence.
@@ -89,6 +115,16 @@ func (c Config) validate() error {
 	}
 	if c.Agent.TimeoutSeconds <= 0 {
 		return errors.New("agent.timeout must be greater than zero")
+	}
+	if strings.TrimSpace(c.Redis.Addr) == "" || c.Redis.PoolSize <= 0 ||
+		c.Redis.Memory.TTLSeconds <= 0 || c.Redis.Memory.MaxMessages <= 0 {
+		return errors.New("redis configuration is invalid")
+	}
+	if strings.TrimSpace(c.Database.Host) == "" || c.Database.Port <= 0 ||
+		strings.TrimSpace(c.Database.User) == "" || strings.TrimSpace(c.Database.Name) == "" ||
+		c.Database.MaxIdleConns < 0 || c.Database.MaxOpenConns <= 0 ||
+		c.Database.ConnMaxLifetimeSeconds <= 0 {
+		return errors.New("database configuration is invalid")
 	}
 	return nil
 }

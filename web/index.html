@@ -73,14 +73,18 @@
               <span class="section-tag">CONVERSATION</span>
               <h2>对话工作区</h2>
             </div>
-            <span class="stage-badge is-live">Eino · 同步</span>
+            <div class="panel-actions">
+              <button id="loadHistory" class="text-button" type="button">加载历史</button>
+              <button id="clearHistory" class="text-button is-danger" type="button">清空会话</button>
+              <span class="stage-badge is-live">Eino · 同步</span>
+            </div>
           </div>
           <div id="chatMessages" class="chat-messages" aria-live="polite">
             <article class="message is-system">
               <span class="message-avatar">SYS</span>
               <div>
                 <small>Pilot</small>
-                <p>同步对话已接入 Eino。当前尚无监控工具、知识库或会话记忆，模型会明确这些能力边界。</p>
+                <p>同步对话已接入 Eino，并使用 Redis 上下文和 MySQL 历史。工具、RAG 与可观测性数据源尚未接入。</p>
               </div>
             </article>
           </div>

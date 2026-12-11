@@ -24,6 +24,8 @@ const chatInput = document.querySelector('#chatInput');
 const chatMessages = document.querySelector('#chatMessages');
 const sendMessage = document.querySelector('#sendMessage');
 const sessionMeta = document.querySelector('#sessionMeta');
+const loadHistoryButton = document.querySelector('#loadHistory');
+const clearHistoryButton = document.querySelector('#clearHistory');
 
 function getOrCreateID(key, prefix) {
   const existing = window.localStorage.getItem(key);
@@ -97,6 +99,53 @@ function appendMessage(role, content) {
   article.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
+function resetMessages() {
+  chatMessages.replaceChildren();
+  appendMessage('system', '同步对话已接入 Eino，并使用 Redis 上下文和 MySQL 历史。工具、RAG 与可观测性数据源尚未接入。');
+}
+
+async function loadHistory() {
+  loadHistoryButton.disabled = true;
+  try {
+    const query = new URLSearchParams({ user_id: userID, session_id: sessionID });
+    const response = await fetch(`/api/v1/chat/history?${query}`, { headers: { Accept: 'application/json' } });
+    const payload = await response.json();
+    if (!response.ok || !payload.success || !Array.isArray(payload.data)) {
+      throw new Error(payload.message || '历史加载失败');
+    }
+    resetMessages();
+    payload.data.forEach((message) => {
+      if (message.role === 'user' || message.role === 'assistant') {
+        appendMessage(message.role, message.content || '');
+      }
+    });
+  } catch (error) {
+    appendMessage('system', error instanceof Error ? error.message : '历史加载失败');
+  } finally {
+    loadHistoryButton.disabled = false;
+  }
+}
+
+async function clearHistory() {
+  clearHistoryButton.disabled = true;
+  try {
+    const query = new URLSearchParams({ user_id: userID, session_id: sessionID });
+    const response = await fetch(`/api/v1/chat/history?${query}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.success) {
+      throw new Error(payload.message || '会话清理失败');
+    }
+    resetMessages();
+  } catch (error) {
+    appendMessage('system', error instanceof Error ? error.message : '会话清理失败');
+  } finally {
+    clearHistoryButton.disabled = false;
+  }
+}
+
 async function submitChat(event) {
   event.preventDefault();
   const query = chatInput.value.trim();
@@ -132,6 +181,8 @@ async function submitChat(event) {
 navItems.forEach((item) => item.addEventListener('click', () => showView(item.dataset.view)));
 refreshHealth.addEventListener('click', loadHealth);
 chatForm.addEventListener('submit', submitChat);
+loadHistoryButton.addEventListener('click', loadHistory);
+clearHistoryButton.addEventListener('click', clearHistory);
 chatInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();

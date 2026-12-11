@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadStrictConfig(t *testing.T) {
-	path := writeConfig(t, "server:\n  address: ${TEST_ADDRESS}\n  env: test\nagent:\n  timeout: 30\n")
+	path := writeConfig(t, withDataConfig("server:\n  address: ${TEST_ADDRESS}\n  env: test\nagent:\n  timeout: 30\n"))
 	t.Setenv("TEST_ADDRESS", ":9090")
 
 	cfg, err := Load(path)
@@ -21,7 +21,7 @@ func TestLoadStrictConfig(t *testing.T) {
 }
 
 func TestLoadRejectsUnknownField(t *testing.T) {
-	path := writeConfig(t, "server:\n  address: :8080\n  env: test\n  typo: true\nagent:\n  timeout: 30\n")
+	path := writeConfig(t, withDataConfig("server:\n  address: :8080\n  env: test\n  typo: true\nagent:\n  timeout: 30\n"))
 
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "field typo not found") {
@@ -30,7 +30,7 @@ func TestLoadRejectsUnknownField(t *testing.T) {
 }
 
 func TestLoadRequiresAddress(t *testing.T) {
-	path := writeConfig(t, "server:\n  env: test\nagent:\n  timeout: 30\n")
+	path := writeConfig(t, withDataConfig("server:\n  env: test\nagent:\n  timeout: 30\n"))
 
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "server.address is required") {
@@ -39,11 +39,21 @@ func TestLoadRequiresAddress(t *testing.T) {
 }
 
 func TestLoadRequiresPositiveAgentTimeout(t *testing.T) {
-	path := writeConfig(t, "server:\n  address: :8080\n  env: test\nagent:\n  timeout: 0\n")
+	path := writeConfig(t, withDataConfig("server:\n  address: :8080\n  env: test\nagent:\n  timeout: 0\n"))
 
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "agent.timeout must be greater than zero") {
 		t.Fatalf("Load() error = %v, want invalid-timeout error", err)
+	}
+}
+
+func TestLoadRejectsInvalidRedisConfig(t *testing.T) {
+	contents := "server:\n  address: :8080\n  env: test\nagent:\n  timeout: 30\n" +
+		"redis:\n  addr: ''\n  pool_size: 10\n  memory:\n    ttl: 60\n    max_messages: 10\n" + validDatabaseYAML
+	path := writeConfig(t, contents)
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "redis configuration is invalid") {
+		t.Fatalf("Load() error = %v, want invalid-redis error", err)
 	}
 }
 
@@ -68,4 +78,11 @@ func writeConfig(t *testing.T, contents string) string {
 		t.Fatalf("write config: %v", err)
 	}
 	return path
+}
+
+const validRedisYAML = "redis:\n  addr: 127.0.0.1:6379\n  pool_size: 10\n  memory:\n    ttl: 60\n    max_messages: 10\n"
+const validDatabaseYAML = "database:\n  host: 127.0.0.1\n  port: 3306\n  user: root\n  name: pilot\n  max_idle_conns: 2\n  max_open_conns: 5\n  conn_max_lifetime: 60\n"
+
+func withDataConfig(contents string) string {
+	return contents + validRedisYAML + validDatabaseYAML
 }
