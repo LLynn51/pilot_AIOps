@@ -43,6 +43,7 @@ type ModelConfig struct {
 
 type AgentConfig struct {
 	TimeoutSeconds int `yaml:"timeout"`
+	MaxSteps       int `yaml:"max_steps"`
 }
 
 type RedisConfig struct {
@@ -133,8 +134,8 @@ func (c Config) validate() error {
 	if strings.TrimSpace(c.Server.Env) == "" {
 		return errors.New("server.env is required")
 	}
-	if c.Agent.TimeoutSeconds <= 0 {
-		return errors.New("agent.timeout must be greater than zero")
+	if c.Agent.TimeoutSeconds <= 0 || c.Agent.MaxSteps <= 0 {
+		return errors.New("agent timeout and max_steps must be greater than zero")
 	}
 	if strings.TrimSpace(c.Redis.Addr) == "" || c.Redis.PoolSize <= 0 ||
 		c.Redis.Memory.TTLSeconds <= 0 || c.Redis.Memory.MaxMessages <= 0 {

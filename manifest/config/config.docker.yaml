@@ -12,6 +12,7 @@ llm:
 
 agent:
   timeout: 120
+  max_steps: 12
 
 redis:
   addr: "redis:6379"

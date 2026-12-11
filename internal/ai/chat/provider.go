@@ -13,8 +13,8 @@ type Message struct {
 	Content string
 }
 
-// Provider is the smallest synchronous model capability required by Chat HTTP.
-// Streaming and tool calling will extend the application through separate APIs.
+// Provider is the synchronous generation capability required by Chat HTTP.
+// Its implementation may run a model directly or orchestrate an Agent loop.
 type Provider interface {
 	Generate(ctx context.Context, messages []Message) (string, error)
 }

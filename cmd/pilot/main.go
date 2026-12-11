@@ -12,7 +12,9 @@ import (
 	"syscall"
 	"time"
 
+	agentcore "pilot/internal/ai/agent"
 	"pilot/internal/ai/models"
+	agenttools "pilot/internal/ai/tools"
 	"pilot/internal/config"
 	"pilot/internal/controller"
 	"pilot/internal/health"
@@ -83,24 +85,31 @@ func main() {
 		slog.Error("initialize chat model", "error", err)
 		os.Exit(1)
 	}
-	logPipeline := observability.NewLogPipeline(logStore, cfg.Observability.LogQueueSize)
-	slog.SetDefault(logPipeline.Logger())
 	shortTerm := memory.NewShortTermMemory(redisClient, cfg.Redis.Memory)
 	history := memory.NewConversationHistoryManager(db)
-	chatController := controller.NewChatController(
-		telemetry.WrapChatProvider(chatModel, cfg.LLM.MainModel.Model),
-		shortTerm,
-		history,
-		knowledgeStore,
-		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
-	)
-	knowledgeController := controller.NewKnowledgeController(knowledgeStore)
-	observabilityController := controller.NewObservabilityController(logStore)
 	healthChecker := health.NewChecker("pilot-api",
 		health.Dependency{Name: "redis", Check: redisClient.Ping},
 		health.Dependency{Name: "mysql", Check: func(ctx context.Context) error { return memory.PingDB(ctx, db) }},
 		health.Dependency{Name: "elasticsearch", Check: knowledgeStore.Ping},
 	)
+	tools, err := agenttools.New(agenttools.Dependencies{Knowledge: knowledgeStore, Logs: logStore, Health: healthChecker})
+	if err != nil {
+		slog.Error("initialize agent tools", "error", err)
+		os.Exit(1)
+	}
+	agentProvider, err := agentcore.New(startupCtx, chatModel.ToolCallingModel(), tools, cfg.Agent.MaxSteps)
+	if err != nil {
+		slog.Error("initialize Eino ReAct agent", "error", err)
+		os.Exit(1)
+	}
+	logPipeline := observability.NewLogPipeline(logStore, cfg.Observability.LogQueueSize)
+	slog.SetDefault(logPipeline.Logger())
+	chatController := controller.NewChatController(
+		telemetry.WrapChatProvider(agentProvider, cfg.LLM.MainModel.Model), shortTerm, history,
+		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
+	)
+	knowledgeController := controller.NewKnowledgeController(knowledgeStore)
+	observabilityController := controller.NewObservabilityController(logStore)
 	server := &http.Server{
 		Addr: cfg.Server.Address,
 		Handler: httpapi.NewRouter(healthChecker, httpapi.ChatRoutes{

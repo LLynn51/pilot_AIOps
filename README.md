@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 9 步：
+第一阶段 / 第 10 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -16,7 +16,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - Go 二进制内嵌并同域托管 SPA
 - 智能对话、可观测性、知识库三个可切换工作区
 - 前端读取真实健康接口显示服务状态
-- Eino v0.9.13 OpenAI-compatible ChatModel
+- Eino v0.9.13 OpenAI-compatible ChatModel 与 ReAct Agent
 - DashScope `qwen-plus` 模型配置
 - `POST /api/v1/chat` 同步对话接口
 - 浏览器同步对话表单与安全文本渲染
@@ -28,11 +28,11 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - `POST /api/v1/knowledge/documents` 文档写入
 - `GET /api/v1/knowledge/search` BM25 检索
 - `DELETE /api/v1/knowledge/documents/:id` 文档删除
-- 同步 Chat 自动检索知识并注入 Eino 上下文
+- Eino Agent 自主调用知识检索、运行日志和健康检查工具
 - Redis、MySQL、Elasticsearch readiness 检查
 - Prometheus `/metrics` 暴露 Go、进程、HTTP 与模型调用指标
 - OpenTelemetry OTLP Trace 导出与 W3C Trace Context 传播
-- HTTP 响应 `X-Trace-ID` 与 Eino 模型调用子 span
+- HTTP 响应 `X-Trace-ID`、Agent 调用 span 与工具调用子 span
 - 可观测性工作区读取当前进程真实指标
 - Docker 多阶段应用镜像
 - Redis、MySQL、Elasticsearch、Jaeger、Prometheus、Grafana 一键编排
@@ -42,11 +42,13 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - 日志自动关联 OpenTelemetry Trace ID
 - `GET /api/v1/observability/logs` 日志检索接口
 - 工作台日志检索与 Grafana Elasticsearch Logs 数据源
+- `search_knowledge`、`search_runtime_logs`、`check_service_health` 三个类型安全工具
+- 工具调用轮次上限、结果长度限制与提示注入防护
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 Chat、会话记忆、BM25 RAG、Prometheus 指标、OTLP Trace、Elasticsearch 运行日志与完整本地依赖编排已经接入。SSE、向量召回和 Agent 工具尚未接入。
+同步 ReAct Agent、会话记忆、BM25 RAG、Prometheus 指标、OTLP Trace、Elasticsearch 运行日志与完整本地依赖编排已经接入。SSE 与向量召回尚未接入。
 
 ## 运行
 

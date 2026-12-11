@@ -181,7 +181,7 @@ function appendMessage(role, content) {
 
 function resetMessages() {
   chatMessages.replaceChildren();
-  appendMessage('system', '同步对话已接入 Eino、会话记忆与 Elasticsearch 知识检索。可观测性工具将在下一步接入。');
+  appendMessage('system', '同步 ReAct Agent 已接入知识检索、运行日志与依赖健康检查工具，并保留 Redis/MySQL 会话记忆。');
 }
 
 function renderKnowledgeResults(results) {

@@ -7,14 +7,14 @@ import (
 	"strings"
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
+	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 
 	"pilot/internal/ai/chat"
 	"pilot/internal/config"
 )
 
-const systemPrompt = `你是 Pilot AI 运维助手。请基于用户提供的信息进行清晰、谨慎的分析。
-当前尚未接入监控工具和知识库，不要声称已经查询了指标、日志、链路或内部文档；缺少证据时应明确说明。`
+const systemPrompt = `你是 Pilot AI 运维助手。请基于已有证据进行清晰、谨慎的分析；缺少证据时应明确说明，不得编造事实。`
 
 // ChatModel adapts Eino's OpenAI-compatible model to the application's
 // synchronous chat.Provider contract.
@@ -52,6 +52,10 @@ func NewChatModel(ctx context.Context, cfg config.ModelConfig) (*ChatModel, erro
 		return nil, fmt.Errorf("create Eino chat model: %w", err)
 	}
 	return &ChatModel{model: model}, nil
+}
+
+func (m *ChatModel) ToolCallingModel() model.ToolCallingChatModel {
+	return m.model
 }
 
 func (m *ChatModel) Generate(ctx context.Context, messages []chat.Message) (string, error) {
