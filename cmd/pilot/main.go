@@ -11,25 +11,41 @@ import (
 	"syscall"
 	"time"
 
+	"pilot/internal/ai/models"
 	"pilot/internal/config"
+	"pilot/internal/controller"
 	"pilot/internal/health"
 	"pilot/internal/httpapi"
+	"pilot/pkg/envloader"
 )
 
 func main() {
 	configPath := flag.String("config", "", "configuration file path")
 	flag.Parse()
 
+	if err := envloader.Load(); err != nil {
+		slog.Error("load .env", "error", err)
+		os.Exit(1)
+	}
 	cfg, err := config.Load(config.ResolvePath(*configPath))
 	if err != nil {
 		slog.Error("load configuration", "error", err)
 		os.Exit(1)
 	}
 
+	chatModel, err := models.NewChatModel(context.Background(), cfg.LLM.MainModel)
+	if err != nil {
+		slog.Error("initialize chat model", "error", err)
+		os.Exit(1)
+	}
+	chatController := controller.NewChatController(
+		chatModel,
+		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
+	)
 	healthChecker := health.NewChecker("pilot-api")
 	server := &http.Server{
 		Addr:              cfg.Server.Address,
-		Handler:           httpapi.NewRouter(healthChecker),
+		Handler:           httpapi.NewRouter(healthChecker, chatController.Chat),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

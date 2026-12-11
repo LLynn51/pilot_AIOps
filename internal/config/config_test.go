@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadStrictConfig(t *testing.T) {
-	path := writeConfig(t, "server:\n  address: ${TEST_ADDRESS}\n  env: test\n")
+	path := writeConfig(t, "server:\n  address: ${TEST_ADDRESS}\n  env: test\nagent:\n  timeout: 30\n")
 	t.Setenv("TEST_ADDRESS", ":9090")
 
 	cfg, err := Load(path)
@@ -21,7 +21,7 @@ func TestLoadStrictConfig(t *testing.T) {
 }
 
 func TestLoadRejectsUnknownField(t *testing.T) {
-	path := writeConfig(t, "server:\n  address: :8080\n  env: test\n  typo: true\n")
+	path := writeConfig(t, "server:\n  address: :8080\n  env: test\n  typo: true\nagent:\n  timeout: 30\n")
 
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "field typo not found") {
@@ -30,11 +30,20 @@ func TestLoadRejectsUnknownField(t *testing.T) {
 }
 
 func TestLoadRequiresAddress(t *testing.T) {
-	path := writeConfig(t, "server:\n  env: test\n")
+	path := writeConfig(t, "server:\n  env: test\nagent:\n  timeout: 30\n")
 
 	_, err := Load(path)
 	if err == nil || !strings.Contains(err.Error(), "server.address is required") {
 		t.Fatalf("Load() error = %v, want missing-address error", err)
+	}
+}
+
+func TestLoadRequiresPositiveAgentTimeout(t *testing.T) {
+	path := writeConfig(t, "server:\n  address: :8080\n  env: test\nagent:\n  timeout: 0\n")
+
+	_, err := Load(path)
+	if err == nil || !strings.Contains(err.Error(), "agent.timeout must be greater than zero") {
+		t.Fatalf("Load() error = %v, want invalid-timeout error", err)
 	}
 }
 

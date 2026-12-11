@@ -21,6 +21,11 @@ type APIError struct {
 }
 
 var (
+	ErrInvalidArgument = APIError{
+		Status:  http.StatusBadRequest,
+		Code:    "INVALID_ARGUMENT",
+		Message: "invalid request",
+	}
 	ErrNotFound = APIError{
 		Status:  http.StatusNotFound,
 		Code:    "NOT_FOUND",
@@ -35,6 +40,11 @@ var (
 		Status:  http.StatusInternalServerError,
 		Code:    "INTERNAL",
 		Message: "internal server error",
+	}
+	ErrUpstream = APIError{
+		Status:  http.StatusBadGateway,
+		Code:    "UPSTREAM_ERROR",
+		Message: "model request failed",
 	}
 )
 

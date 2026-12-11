@@ -59,7 +59,7 @@ func TestReadyReturnsStableErrorWhenDependencyFails(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/health/ready", nil)
 
-	NewRouter(checker).ServeHTTP(recorder, request)
+	NewRouter(checker, nil).ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusServiceUnavailable)
@@ -140,6 +140,20 @@ func TestSPAFallbackDoesNotReplaceAPI404(t *testing.T) {
 	}
 }
 
+func TestRegistersSynchronousChatRoute(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/chat", strings.NewReader(`{}`))
+	router := NewRouter(health.NewChecker("pilot-api"), func(c *gin.Context) {
+		OK(c, "chat test", "answer")
+	})
+
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "answer") {
+		t.Fatalf("status = %d, body = %q", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestRecoveryReturnsStableInternalError(t *testing.T) {
 	router := gin.New()
 	router.Use(recoveryMiddleware())
@@ -167,5 +181,5 @@ func TestRecoveryReturnsStableInternalError(t *testing.T) {
 }
 
 func newTestRouter() http.Handler {
-	return NewRouter(health.NewChecker("pilot-api"))
+	return NewRouter(health.NewChecker("pilot-api"), nil)
 }

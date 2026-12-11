@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 3 步：
+第一阶段 / 第 4 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -16,14 +16,21 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - Go 二进制内嵌并同域托管 SPA
 - 智能对话、可观测性、知识库三个可切换工作区
 - 前端读取真实健康接口显示服务状态
+- Eino v0.9.13 OpenAI-compatible ChatModel
+- DashScope `qwen-plus` 模型配置
+- `POST /api/v1/chat` 同步对话接口
+- 浏览器同步对话表单与安全文本渲染
+- 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
-- 配置、健康检查、HTTP 路由和静态资源测试
+- 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-Chat、SSE、模型和外部依赖尚未接入。当前前端只展示真实已实现能力，不生成模拟业务数据。
+同步 Chat 已接入真实模型。SSE、会话记忆、工具调用、RAG 和可观测性数据源尚未接入。
 
 ## 运行
 
 ```powershell
+Copy-Item .env.example .env
+# 编辑 .env，填写 DASHSCOPE_API_KEY
 go run ./cmd/pilot
 ```
 
@@ -31,6 +38,17 @@ go run ./cmd/pilot
 
 ```powershell
 Invoke-RestMethod http://localhost:8080/api/v1/health/live
+```
+
+同步 Chat API：
+
+```powershell
+$body = @{
+  user_id = "user-1"
+  session_id = "session-1"
+  query = "线上 API 延迟升高时应该如何排查？"
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/chat -ContentType "application/json" -Body $body
 ```
 
 配置路径优先级为 `-config`、`PILOT_CONFIG`、`manifest/config/config.yaml`。例如：

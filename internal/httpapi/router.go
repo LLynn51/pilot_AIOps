@@ -16,7 +16,7 @@ type liveStatus struct {
 }
 
 // NewRouter wires the HTTP surface that is currently implemented.
-func NewRouter(checker *health.Checker) *gin.Engine {
+func NewRouter(checker *health.Checker, chatHandler gin.HandlerFunc) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
@@ -40,6 +40,9 @@ func NewRouter(checker *health.Checker) *gin.Engine {
 	api.GET("/health", func(c *gin.Context) {
 		OK(c, "health status", checker.Report(c.Request.Context()))
 	})
+	if chatHandler != nil {
+		api.POST("/chat", chatHandler)
+	}
 
 	router.NoRoute(func(c *gin.Context) {
 		if c.Request.Method == http.MethodGet &&

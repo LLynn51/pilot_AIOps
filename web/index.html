@@ -36,7 +36,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span class="version">CORE · STEP 03</span>
+          <span class="version">CORE · STEP 04</span>
           <span id="serviceStatus" class="status-chip is-checking" role="status" aria-live="polite">
             <span class="status-dot"></span>
             正在检查服务
@@ -63,7 +63,7 @@
           <div class="hero-stats" aria-label="当前能力概览">
             <div><strong>3</strong><span>工作空间</span></div>
             <div><strong>3</strong><span>健康接口</span></div>
-            <div><strong>0</strong><span>外部依赖</span></div>
+            <div><strong>1</strong><span>模型接入</span></div>
           </div>
         </section>
 
@@ -73,13 +73,25 @@
               <span class="section-tag">CONVERSATION</span>
               <h2>对话工作区</h2>
             </div>
-            <span class="stage-badge">接口待接入</span>
+            <span class="stage-badge is-live">Eino · 同步</span>
           </div>
-          <div class="empty-state">
-            <span class="empty-icon">AI</span>
-            <h3>工作台外壳已经就绪</h3>
-            <p>下一步会先定义可测试的 Chat Provider，再加入同步对话；此处暂不伪造任何模型回答。</p>
+          <div id="chatMessages" class="chat-messages" aria-live="polite">
+            <article class="message is-system">
+              <span class="message-avatar">SYS</span>
+              <div>
+                <small>Pilot</small>
+                <p>同步对话已接入 Eino。当前尚无监控工具、知识库或会话记忆，模型会明确这些能力边界。</p>
+              </div>
+            </article>
           </div>
+          <form id="chatForm" class="composer">
+            <label for="chatInput">向 Pilot 提问</label>
+            <textarea id="chatInput" maxlength="8000" rows="3" placeholder="例如：线上 API 延迟突然升高，应该按什么顺序排查？" required></textarea>
+            <div class="composer-footer">
+              <span id="sessionMeta" class="session-meta"></span>
+              <button id="sendMessage" class="send-button" type="submit">发送</button>
+            </div>
+          </form>
         </section>
 
         <section id="view-observability" class="view-panel" data-panel="observability" hidden>

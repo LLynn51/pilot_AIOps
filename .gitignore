@@ -5,4 +5,5 @@ tmp/
 artifacts/
 *.log
 .DS_Store
+.idea/
 

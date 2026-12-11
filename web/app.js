@@ -19,6 +19,24 @@ const pageTitle = document.querySelector('#pageTitle');
 const pageDescription = document.querySelector('#pageDescription');
 const serviceStatus = document.querySelector('#serviceStatus');
 const refreshHealth = document.querySelector('#refreshHealth');
+const chatForm = document.querySelector('#chatForm');
+const chatInput = document.querySelector('#chatInput');
+const chatMessages = document.querySelector('#chatMessages');
+const sendMessage = document.querySelector('#sendMessage');
+const sessionMeta = document.querySelector('#sessionMeta');
+
+function getOrCreateID(key, prefix) {
+  const existing = window.localStorage.getItem(key);
+  if (existing) return existing;
+  const randomPart = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const value = `${prefix}-${randomPart}`;
+  window.localStorage.setItem(key, value);
+  return value;
+}
+
+const userID = getOrCreateID('pilot.user_id', 'user');
+const sessionID = getOrCreateID('pilot.session_id', 'session');
+sessionMeta.textContent = `会话 ${sessionID.slice(-8)}`;
 
 function showView(name) {
   const view = views[name] || views.chat;
@@ -60,8 +78,66 @@ async function loadHealth() {
   }
 }
 
+function appendMessage(role, content) {
+  const article = document.createElement('article');
+  article.className = `message is-${role}`;
+
+  const avatar = document.createElement('span');
+  avatar.className = 'message-avatar';
+  avatar.textContent = role === 'user' ? 'YOU' : role === 'assistant' ? 'AI' : 'SYS';
+
+  const body = document.createElement('div');
+  const label = document.createElement('small');
+  label.textContent = role === 'user' ? '你' : role === 'assistant' ? 'Pilot AI' : '系统';
+  const text = document.createElement('p');
+  text.textContent = content;
+  body.append(label, text);
+  article.append(avatar, body);
+  chatMessages.append(article);
+  article.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function submitChat(event) {
+  event.preventDefault();
+  const query = chatInput.value.trim();
+  if (!query || sendMessage.disabled) return;
+
+  appendMessage('user', query);
+  chatInput.value = '';
+  chatInput.disabled = true;
+  sendMessage.disabled = true;
+  sendMessage.textContent = '思考中…';
+
+  try {
+    const response = await fetch('/api/v1/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ user_id: userID, session_id: sessionID, query }),
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.success || typeof payload.data !== 'string') {
+      throw new Error(payload.message || '对话请求失败');
+    }
+    appendMessage('assistant', payload.data);
+  } catch (error) {
+    appendMessage('system', error instanceof Error ? error.message : '对话请求失败');
+  } finally {
+    chatInput.disabled = false;
+    sendMessage.disabled = false;
+    sendMessage.textContent = '发送';
+    chatInput.focus();
+  }
+}
+
 navItems.forEach((item) => item.addEventListener('click', () => showView(item.dataset.view)));
 refreshHealth.addEventListener('click', loadHealth);
+chatForm.addEventListener('submit', submitChat);
+chatInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    chatForm.requestSubmit();
+  }
+});
 
 const initialView = window.location.hash.slice(1);
 showView(views[initialView] ? initialView : 'chat');

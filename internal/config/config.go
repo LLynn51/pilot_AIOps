@@ -16,11 +16,29 @@ const DefaultPath = "manifest/config/config.yaml"
 // yaml.Decoder.KnownFields makes this structure the source of truth.
 type Config struct {
 	Server ServerConfig `yaml:"server"`
+	LLM    LLMConfig    `yaml:"llm"`
+	Agent  AgentConfig  `yaml:"agent"`
 }
 
 type ServerConfig struct {
 	Address string `yaml:"address"`
 	Env     string `yaml:"env"`
+}
+
+type LLMConfig struct {
+	MainModel ModelConfig `yaml:"main_model"`
+}
+
+type ModelConfig struct {
+	APIKey      string  `yaml:"api_key"`
+	BaseURL     string  `yaml:"base_url"`
+	Model       string  `yaml:"model"`
+	Temperature float64 `yaml:"temperature"`
+	MaxTokens   int     `yaml:"max_tokens"`
+}
+
+type AgentConfig struct {
+	TimeoutSeconds int `yaml:"timeout"`
 }
 
 // ResolvePath applies command line, environment variable, then default precedence.
@@ -68,6 +86,9 @@ func (c Config) validate() error {
 	}
 	if strings.TrimSpace(c.Server.Env) == "" {
 		return errors.New("server.env is required")
+	}
+	if c.Agent.TimeoutSeconds <= 0 {
+		return errors.New("agent.timeout must be greater than zero")
 	}
 	return nil
 }
