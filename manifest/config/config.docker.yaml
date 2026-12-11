@@ -1,0 +1,48 @@
+server:
+  address: ":8080"
+  env: "docker"
+
+llm:
+  main_model:
+    api_key: "${DASHSCOPE_API_KEY}"
+    base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    model: "qwen-plus"
+    temperature: 0.5
+    max_tokens: 4096
+
+agent:
+  timeout: 120
+
+redis:
+  addr: "redis:6379"
+  password: "${REDIS_PASSWORD}"
+  db: 0
+  pool_size: 10
+  memory:
+    ttl: 3600
+    max_messages: 20
+
+database:
+  host: "mysql"
+  port: 3306
+  user: "root"
+  password: "${MYSQL_ROOT_PASSWORD}"
+  name: "pilot"
+  max_idle_conns: 10
+  max_open_conns: 100
+  conn_max_lifetime: 3600
+
+elasticsearch:
+  addresses:
+    - "http://elasticsearch:9200"
+  username: ""
+  password: ""
+  knowledge_index: "pilot_knowledge"
+  timeout: 10
+
+observability:
+  service_name: "pilot-api"
+  metrics_path: "/metrics"
+  otlp_endpoint: "jaeger:4318"
+  otlp_insecure: true
+  trace_sample_ratio: 1.0

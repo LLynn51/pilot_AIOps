@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 7 步：
+第一阶段 / 第 8 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -34,21 +34,45 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - OpenTelemetry OTLP Trace 导出与 W3C Trace Context 传播
 - HTTP 响应 `X-Trace-ID` 与 Eino 模型调用子 span
 - 可观测性工作区读取当前进程真实指标
+- Docker 多阶段应用镜像
+- Redis、MySQL、Elasticsearch、Jaeger、Prometheus、Grafana 一键编排
+- Prometheus 抓取配置、Grafana 数据源与 Pilot Overview 仪表板预配置
+- PowerShell 端到端烟雾验收脚本
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 Chat、会话记忆、BM25 RAG、Prometheus 指标与 OTLP Trace 已经接入。SSE、向量召回、Agent 工具和运行日志索引尚未接入。
+同步 Chat、会话记忆、BM25 RAG、Prometheus 指标、OTLP Trace 与完整本地依赖编排已经接入。SSE、向量召回、Agent 工具和运行日志索引尚未接入。
 
 ## 运行
 
+推荐直接启动完整环境：
+
 ```powershell
 Copy-Item .env.example .env
-# 编辑 .env，填写 DASHSCOPE_API_KEY、MYSQL_ROOT_PASSWORD、ELASTICSEARCH_PASSWORD；按需填写 REDIS_PASSWORD
+# 编辑 .env，至少填写 DASHSCOPE_API_KEY，并替换示例密码
+docker compose up -d --build
+docker compose ps
+./scripts/smoke.ps1
+```
+
+完整环境入口：
+
+- Pilot Console：`http://localhost:8080`
+- Grafana：`http://localhost:3000`（账号来自 `.env`）
+- Jaeger：`http://localhost:16686`
+- Prometheus：`http://localhost:9090`
+- Elasticsearch：`http://localhost:9200`
+
+`smoke.ps1` 默认验证 readiness、知识写入/检索与 Prometheus 指标；需要同时调用真实模型时使用 `./scripts/smoke.ps1 -IncludeChat`。
+
+只在宿主机运行 Go 服务时，先自行启动中间件，再执行：
+
+```powershell
 go run ./cmd/pilot
 ```
 
-服务启动时会连接 Redis、MySQL 和 Elasticsearch，自动迁移 `conversation_histories` 表并创建 `pilot_knowledge` 索引；任一核心依赖不可用都会阻止启动。连接参数位于 `manifest/config/config.yaml`。
+服务启动时会连接 Redis、MySQL 和 Elasticsearch，自动迁移 `conversation_histories` 表并创建 `pilot_knowledge` 索引；任一核心依赖不可用都会阻止启动。宿主机连接参数位于 `manifest/config/config.yaml`，容器连接参数位于 `manifest/config/config.docker.yaml`。
 
 服务默认监听 `http://localhost:8080`。浏览器打开该地址即可进入 Pilot Console。验证存活接口：
 
