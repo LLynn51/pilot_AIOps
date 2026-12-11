@@ -14,3 +14,16 @@ datasources:
     access: proxy
     url: http://jaeger:16686
     editable: false
+  - name: Elasticsearch Logs
+    uid: elasticsearch-logs
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    database: pilot_runtime_logs
+    jsonData:
+      index: pilot_runtime_logs
+      timeField: timestamp
+      esVersion: 8.0.0
+      logMessageField: message
+      logLevelField: level
+    editable: false

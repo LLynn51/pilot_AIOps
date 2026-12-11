@@ -46,3 +46,5 @@ observability:
   otlp_endpoint: "jaeger:4318"
   otlp_insecure: true
   trace_sample_ratio: 1.0
+  runtime_log_index: "pilot_runtime_logs"
+  log_queue_size: 1024

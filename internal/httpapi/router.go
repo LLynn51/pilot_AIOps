@@ -31,6 +31,7 @@ type ObservabilityRoutes struct {
 	Middleware  gin.HandlerFunc
 	MetricsPath string
 	Metrics     http.Handler
+	SearchLogs  gin.HandlerFunc
 }
 
 // NewRouter wires the HTTP surface that is currently implemented.
@@ -81,6 +82,9 @@ func NewRouter(checker *health.Checker, chatRoutes ChatRoutes, knowledgeRoutes K
 	}
 	if knowledgeRoutes.Delete != nil {
 		api.DELETE("/knowledge/documents/:id", knowledgeRoutes.Delete)
+	}
+	if observabilityRoutes.SearchLogs != nil {
+		api.GET("/observability/logs", observabilityRoutes.SearchLogs)
 	}
 
 	router.NoRoute(func(c *gin.Context) {

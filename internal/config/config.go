@@ -83,6 +83,8 @@ type ObservabilityConfig struct {
 	OTLPEndpoint     string  `yaml:"otlp_endpoint"`
 	OTLPInsecure     bool    `yaml:"otlp_insecure"`
 	TraceSampleRatio float64 `yaml:"trace_sample_ratio"`
+	RuntimeLogIndex  string  `yaml:"runtime_log_index"`
+	LogQueueSize     int     `yaml:"log_queue_size"`
 }
 
 // ResolvePath applies command line, environment variable, then default precedence.
@@ -151,7 +153,8 @@ func (c Config) validate() error {
 	if strings.TrimSpace(c.Observability.ServiceName) == "" ||
 		!strings.HasPrefix(c.Observability.MetricsPath, "/") ||
 		strings.TrimSpace(c.Observability.OTLPEndpoint) == "" ||
-		c.Observability.TraceSampleRatio < 0 || c.Observability.TraceSampleRatio > 1 {
+		c.Observability.TraceSampleRatio < 0 || c.Observability.TraceSampleRatio > 1 ||
+		strings.TrimSpace(c.Observability.RuntimeLogIndex) == "" || c.Observability.LogQueueSize <= 0 {
 		return errors.New("observability configuration is invalid")
 	}
 	return nil

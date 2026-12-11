@@ -224,7 +224,7 @@ h1 { margin-bottom: 7px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.04
 .knowledge-form { display: grid; gap: 9px; align-content: start; }
 .knowledge-form h3 { margin-bottom: 8px; }
 .knowledge-form label { color: #55716c; font-size: 11px; font-weight: 800; }
-.knowledge-form input, .knowledge-form textarea, .search-bar input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; outline: 0; color: var(--ink); background: #fff; font: inherit; }
+.knowledge-form input, .knowledge-form textarea, .search-bar input, .search-bar select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; outline: 0; color: var(--ink); background: #fff; font: inherit; }
 .knowledge-form textarea { resize: vertical; line-height: 1.6; }
 .knowledge-form input:focus, .knowledge-form textarea:focus, .search-bar input:focus { border-color: #7dc9aa; box-shadow: 0 0 0 3px rgba(96, 202, 158, .12); }
 .knowledge-form .send-button { justify-self: end; margin-top: 6px; }
@@ -238,6 +238,17 @@ h1 { margin-bottom: 7px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.04
 .knowledge-results span, .knowledge-results small { color: #78908b; font-size: 10px; }
 .knowledge-results p { max-height: 120px; margin: 12px 0; overflow: hidden; color: #405b56; line-height: 1.65; white-space: pre-wrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.log-explorer { margin-top: 26px; padding-top: 24px; border-top: 1px solid var(--line); }
+.log-explorer .search-bar { grid-template-columns: minmax(0, 1fr) 150px auto; margin-top: 18px; }
+.log-results { display: grid; gap: 8px; max-height: 440px; overflow-y: auto; }
+.log-results article { padding: 13px 15px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.log-results article > div { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.log-results p { margin: 10px 0 7px; line-height: 1.55; }
+.log-results time, .log-results small { color: #78908b; font-size: 10px; }
+.log-level { font-size: 10px; letter-spacing: .08em; }
+.log-level.is-info { color: #287057; }
+.log-level.is-warn { color: #a26a19; }
+.log-level.is-error { color: #ac4141; }
 
 @keyframes pulse { to { opacity: .35; transform: scale(.75); } }
 
@@ -268,5 +279,6 @@ h1 { margin-bottom: 7px; font-size: clamp(28px, 4vw, 42px); letter-spacing: -.04
   .chat-messages { padding: 12px; }
   .message > div { max-width: 100%; }
   .knowledge-grid { grid-template-columns: 1fr; }
+  .log-explorer .search-bar { grid-template-columns: 1fr; }
 }
 

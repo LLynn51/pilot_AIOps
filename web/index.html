@@ -112,6 +112,28 @@
             <article><span>链路导出</span><strong id="traceExportStatus">OTLP</strong><small>Trace ID 随响应返回</small></article>
           </div>
           <p id="metricsNotice" class="knowledge-notice" aria-live="polite">切换到本页时读取实时 Prometheus 指标。</p>
+          <div class="log-explorer">
+            <div class="panel-heading">
+              <div>
+                <span class="section-tag">RUNTIME LOGS</span>
+                <h2>运行日志</h2>
+              </div>
+            </div>
+            <form id="logSearchForm" class="search-bar">
+              <label class="sr-only" for="logQuery">搜索运行日志</label>
+              <input id="logQuery" maxlength="1000" placeholder="消息或属性关键字（可留空）" />
+              <label class="sr-only" for="logLevel">日志级别</label>
+              <select id="logLevel">
+                <option value="">全部级别</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="ERROR">ERROR</option>
+              </select>
+              <button class="ghost-button" type="submit">查询</button>
+            </form>
+            <p id="logNotice" class="knowledge-notice" aria-live="polite">日志由应用异步写入 Elasticsearch。</p>
+            <div id="logResults" class="log-results"></div>
+          </div>
         </section>
 
         <section id="view-knowledge" class="view-panel" data-panel="knowledge" hidden>

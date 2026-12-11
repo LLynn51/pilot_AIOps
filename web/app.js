@@ -38,6 +38,11 @@ const knowledgeResults = document.querySelector('#knowledgeResults');
 const httpRequestCount = document.querySelector('#httpRequestCount');
 const chatRequestCount = document.querySelector('#chatRequestCount');
 const metricsNotice = document.querySelector('#metricsNotice');
+const logSearchForm = document.querySelector('#logSearchForm');
+const logQuery = document.querySelector('#logQuery');
+const logLevel = document.querySelector('#logLevel');
+const logNotice = document.querySelector('#logNotice');
+const logResults = document.querySelector('#logResults');
 
 function getOrCreateID(key, prefix) {
   const existing = window.localStorage.getItem(key);
@@ -66,7 +71,10 @@ function showView(name) {
   pageTitle.textContent = view.title;
   pageDescription.textContent = view.description;
   window.history.replaceState(null, '', `#${name}`);
-  if (name === 'observability') loadMetrics();
+  if (name === 'observability') {
+    loadMetrics();
+    loadLogs();
+  }
 }
 
 function sumMetric(text, metricName) {
@@ -86,6 +94,45 @@ async function loadMetrics() {
     metricsNotice.textContent = '数据来自当前 Pilot 进程，刷新或重新进入本页可更新。';
   } catch (error) {
     metricsNotice.textContent = error instanceof Error ? error.message : '指标读取失败';
+  }
+}
+
+function renderLogs(entries) {
+  logResults.replaceChildren();
+  entries.forEach((entry) => {
+    const article = document.createElement('article');
+    const heading = document.createElement('div');
+    const level = document.createElement('strong');
+    const timestamp = document.createElement('time');
+    const message = document.createElement('p');
+    const trace = document.createElement('small');
+    level.textContent = entry.level || 'INFO';
+    level.className = `log-level is-${(entry.level || 'info').toLowerCase()}`;
+    timestamp.textContent = entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '';
+    message.textContent = entry.message || '';
+    trace.textContent = entry.trace_id ? `Trace ${entry.trace_id}` : 'No trace context';
+    heading.append(level, timestamp);
+    article.append(heading, message, trace);
+    logResults.append(article);
+  });
+}
+
+async function loadLogs(event) {
+  event?.preventDefault();
+  logNotice.textContent = '正在查询 Elasticsearch…';
+  try {
+    const params = new URLSearchParams({ limit: '50' });
+    if (logQuery.value.trim()) params.set('q', logQuery.value.trim());
+    if (logLevel.value) params.set('level', logLevel.value);
+    const response = await fetch(`/api/v1/observability/logs?${params}`, { headers: { Accept: 'application/json' } });
+    const payload = await response.json();
+    if (!response.ok || !payload.success || !Array.isArray(payload.data)) {
+      throw new Error(payload.message || '日志查询失败');
+    }
+    renderLogs(payload.data);
+    logNotice.textContent = payload.data.length ? `返回最近 ${payload.data.length} 条日志。` : '没有匹配的运行日志。';
+  } catch (error) {
+    logNotice.textContent = error instanceof Error ? error.message : '日志查询失败';
   }
 }
 
@@ -299,6 +346,7 @@ loadHistoryButton.addEventListener('click', loadHistory);
 clearHistoryButton.addEventListener('click', clearHistory);
 knowledgeForm.addEventListener('submit', submitKnowledge);
 knowledgeSearchForm.addEventListener('submit', searchKnowledge);
+logSearchForm.addEventListener('submit', loadLogs);
 chatInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();

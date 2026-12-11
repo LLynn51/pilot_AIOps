@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -71,12 +72,19 @@ func main() {
 		slog.Error("initialize Elasticsearch knowledge store", "error", err)
 		os.Exit(1)
 	}
+	logStore, err := observability.NewLogStore(startupCtx, cfg.Elasticsearch, cfg.Observability)
+	if err != nil {
+		slog.Error("initialize Elasticsearch runtime log store", "error", err)
+		os.Exit(1)
+	}
 
 	chatModel, err := models.NewChatModel(context.Background(), cfg.LLM.MainModel)
 	if err != nil {
 		slog.Error("initialize chat model", "error", err)
 		os.Exit(1)
 	}
+	logPipeline := observability.NewLogPipeline(logStore, cfg.Observability.LogQueueSize)
+	slog.SetDefault(logPipeline.Logger())
 	shortTerm := memory.NewShortTermMemory(redisClient, cfg.Redis.Memory)
 	history := memory.NewConversationHistoryManager(db)
 	chatController := controller.NewChatController(
@@ -87,6 +95,7 @@ func main() {
 		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
 	)
 	knowledgeController := controller.NewKnowledgeController(knowledgeStore)
+	observabilityController := controller.NewObservabilityController(logStore)
 	healthChecker := health.NewChecker("pilot-api",
 		health.Dependency{Name: "redis", Check: redisClient.Ping},
 		health.Dependency{Name: "mysql", Check: func(ctx context.Context) error { return memory.PingDB(ctx, db) }},
@@ -100,6 +109,7 @@ func main() {
 			Upsert: knowledgeController.Upsert, Search: knowledgeController.Search, Delete: knowledgeController.Delete,
 		}, httpapi.ObservabilityRoutes{
 			Middleware: telemetry.HTTPMiddleware(), MetricsPath: cfg.Observability.MetricsPath, Metrics: telemetry.MetricsHandler(),
+			SearchLogs: observabilityController.SearchLogs,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -134,4 +144,9 @@ func main() {
 	}
 
 	slog.Info("Pilot API stopped")
+	logCtx, logCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer logCancel()
+	if err := logPipeline.Close(logCtx); err != nil {
+		fmt.Fprintf(os.Stderr, "pilot: flush runtime logs: %v\n", err)
+	}
 }

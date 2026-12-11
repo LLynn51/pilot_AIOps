@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 8 步：
+第一阶段 / 第 9 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -38,11 +38,15 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - Redis、MySQL、Elasticsearch、Jaeger、Prometheus、Grafana 一键编排
 - Prometheus 抓取配置、Grafana 数据源与 Pilot Overview 仪表板预配置
 - PowerShell 端到端烟雾验收脚本
+- 结构化运行日志异步写入 Elasticsearch
+- 日志自动关联 OpenTelemetry Trace ID
+- `GET /api/v1/observability/logs` 日志检索接口
+- 工作台日志检索与 Grafana Elasticsearch Logs 数据源
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 Chat、会话记忆、BM25 RAG、Prometheus 指标、OTLP Trace 与完整本地依赖编排已经接入。SSE、向量召回、Agent 工具和运行日志索引尚未接入。
+同步 Chat、会话记忆、BM25 RAG、Prometheus 指标、OTLP Trace、Elasticsearch 运行日志与完整本地依赖编排已经接入。SSE、向量召回和 Agent 工具尚未接入。
 
 ## 运行
 
@@ -102,6 +106,12 @@ $document = @{
 } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/knowledge/documents -ContentType "application/json" -Body $document
 Invoke-RestMethod "http://localhost:8080/api/v1/knowledge/search?q=延迟&limit=10"
+```
+
+查询运行日志：
+
+```powershell
+Invoke-RestMethod "http://localhost:8080/api/v1/observability/logs?level=ERROR&limit=50"
 ```
 
 配置路径优先级为 `-config`、`PILOT_CONFIG`、`manifest/config/config.yaml`。例如：
