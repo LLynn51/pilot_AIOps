@@ -9,6 +9,12 @@ llm:
     model: "qwen-plus"
     temperature: 0.5
     max_tokens: 4096
+  embedding_model:
+    api_key: "${DASHSCOPE_API_KEY}"
+    base_url: "https://dashscope.aliyuncs.com/api/v1/services/embeddings/text-embedding/text-embedding"
+    model: "text-embedding-v3"
+    dimensions: 1024
+    timeout: 30
 
 agent:
   timeout: 120

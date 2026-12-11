@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -39,15 +40,27 @@ type Store struct {
 	password string
 	index    string
 	client   *http.Client
+	embedder Embedder
+	dims     int
 }
 
-func NewStore(ctx context.Context, cfg config.ElasticsearchConfig) (*Store, error) {
+type Embedder interface {
+	EmbedDocuments(ctx context.Context, texts []string) ([][]float64, error)
+	EmbedQuery(ctx context.Context, text string) ([]float64, error)
+}
+
+func NewStore(ctx context.Context, cfg config.ElasticsearchConfig, embedder Embedder, dimensions int) (*Store, error) {
+	if embedder == nil || dimensions <= 0 {
+		return nil, errors.New("knowledge embedder and dimensions are required")
+	}
 	store := &Store{
 		baseURL:  strings.TrimRight(cfg.Addresses[0], "/"),
 		username: cfg.Username,
 		password: cfg.Password,
 		index:    cfg.KnowledgeIndex,
 		client:   &http.Client{Timeout: time.Duration(cfg.TimeoutSeconds) * time.Second},
+		embedder: embedder,
+		dims:     dimensions,
 	}
 	if _, err := url.ParseRequestURI(store.baseURL); err != nil {
 		return nil, fmt.Errorf("invalid Elasticsearch address: %w", err)
@@ -81,8 +94,18 @@ func (s *Store) Upsert(ctx context.Context, document Document) (Document, error)
 		document.ID = documentID(document.Title, document.Content)
 	}
 	document.UpdatedAt = time.Now().UTC()
+	vectors, err := s.embedder.EmbedDocuments(ctx, []string{embeddingText(document.Title, document.Content)})
+	if err != nil {
+		return Document{}, fmt.Errorf("embed knowledge document: %w", err)
+	}
+	if len(vectors) != 1 || len(vectors[0]) != s.dims {
+		return Document{}, errors.New("knowledge document embedding has invalid dimensions")
+	}
 
-	body, err := json.Marshal(document)
+	body, err := json.Marshal(struct {
+		Document
+		Embedding []float64 `json:"embedding"`
+	}{Document: document, Embedding: vectors[0]})
 	if err != nil {
 		return Document{}, fmt.Errorf("encode knowledge document: %w", err)
 	}
@@ -99,8 +122,20 @@ func (s *Store) Upsert(ctx context.Context, document Document) (Document, error)
 }
 
 func (s *Store) Search(ctx context.Context, query string, limit int) ([]SearchResult, error) {
-	payload := map[string]any{
-		"size": limit,
+	vector, err := s.embedder.EmbedQuery(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("embed knowledge query: %w", err)
+	}
+	if len(vector) != s.dims {
+		return nil, errors.New("knowledge query embedding has invalid dimensions")
+	}
+	candidateLimit := limit * 2
+	if candidateLimit < 10 {
+		candidateLimit = 10
+	}
+	bm25Payload := map[string]any{
+		"size":    candidateLimit,
+		"_source": map[string]any{"excludes": []string{"embedding"}},
 		"query": map[string]any{
 			"multi_match": map[string]any{
 				"query":  query,
@@ -109,6 +144,26 @@ func (s *Store) Search(ctx context.Context, query string, limit int) ([]SearchRe
 			},
 		},
 	}
+	bm25, err := s.search(ctx, bm25Payload)
+	if err != nil {
+		return nil, err
+	}
+	vectorPayload := map[string]any{
+		"size":    candidateLimit,
+		"_source": map[string]any{"excludes": []string{"embedding"}},
+		"knn": map[string]any{
+			"field": "embedding", "query_vector": vector,
+			"k": candidateLimit, "num_candidates": max(candidateLimit*5, 100),
+		},
+	}
+	semantic, err := s.search(ctx, vectorPayload)
+	if err != nil {
+		return nil, err
+	}
+	return reciprocalRankFusion(bm25, semantic, limit), nil
+}
+
+func (s *Store) search(ctx context.Context, payload map[string]any) ([]SearchResult, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("encode knowledge search: %w", err)
@@ -122,7 +177,6 @@ func (s *Store) Search(ctx context.Context, query string, limit int) ([]SearchRe
 	if response.StatusCode != http.StatusOK {
 		return nil, statusError("search knowledge documents", response)
 	}
-
 	var result struct {
 		Hits struct {
 			Hits []struct {
@@ -167,7 +221,7 @@ func (s *Store) ensureIndex(ctx context.Context) error {
 	}
 	if response.StatusCode == http.StatusOK {
 		response.Body.Close()
-		return nil
+		return s.ensureVectorMapping(ctx)
 	}
 	if response.StatusCode != http.StatusNotFound {
 		err := statusError("inspect knowledge index", response)
@@ -176,7 +230,7 @@ func (s *Store) ensureIndex(ctx context.Context) error {
 	}
 	response.Body.Close()
 
-	mapping := []byte(`{
+	mapping := []byte(fmt.Sprintf(`{
   "mappings": {
     "dynamic": "strict",
     "properties": {
@@ -185,10 +239,11 @@ func (s *Store) ensureIndex(ctx context.Context) error {
       "content": {"type": "text"},
       "source": {"type": "keyword"},
       "metadata": {"type": "object", "enabled": false},
-      "updated_at": {"type": "date"}
+	  "updated_at": {"type": "date"},
+	  "embedding": {"type": "dense_vector", "dims": %d, "index": true, "similarity": "cosine"}
     }
   }
-}`)
+}`, s.dims))
 	response, err = s.do(ctx, http.MethodPut, path, mapping)
 	if err != nil {
 		return fmt.Errorf("create knowledge index: %w", err)
@@ -196,6 +251,20 @@ func (s *Store) ensureIndex(ctx context.Context) error {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		return statusError("create knowledge index", response)
+	}
+	return nil
+}
+
+func (s *Store) ensureVectorMapping(ctx context.Context) error {
+	body := []byte(fmt.Sprintf(`{"properties":{"embedding":{"type":"dense_vector","dims":%d,"index":true,"similarity":"cosine"}}}`, s.dims))
+	path := fmt.Sprintf("/%s/_mapping", url.PathEscape(s.index))
+	response, err := s.do(ctx, http.MethodPut, path, body)
+	if err != nil {
+		return fmt.Errorf("update knowledge vector mapping: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return statusError("update knowledge vector mapping", response)
 	}
 	return nil
 }
@@ -231,4 +300,45 @@ func statusError(action string, response *http.Response) error {
 func documentID(title, content string) string {
 	sum := sha256.Sum256([]byte(title + "\x00" + content))
 	return hex.EncodeToString(sum[:8])
+}
+
+func embeddingText(title, content string) string {
+	const maxRunes = 6000
+	value := strings.TrimSpace(title) + "\n\n" + strings.TrimSpace(content)
+	runes := []rune(value)
+	if len(runes) <= maxRunes {
+		return value
+	}
+	return string(runes[:maxRunes])
+}
+
+func reciprocalRankFusion(rankingsA, rankingsB []SearchResult, limit int) []SearchResult {
+	const rankConstant = 60.0
+	type fusedItem struct {
+		result SearchResult
+		score  float64
+	}
+	items := make(map[string]*fusedItem, len(rankingsA)+len(rankingsB))
+	add := func(results []SearchResult) {
+		for rank, result := range results {
+			item := items[result.Document.ID]
+			if item == nil {
+				item = &fusedItem{result: result}
+				items[result.Document.ID] = item
+			}
+			item.score += 1 / (rankConstant + float64(rank+1))
+		}
+	}
+	add(rankingsA)
+	add(rankingsB)
+	fused := make([]SearchResult, 0, len(items))
+	for _, item := range items {
+		item.result.Score = item.score
+		fused = append(fused, item.result)
+	}
+	sort.SliceStable(fused, func(i, j int) bool { return fused[i].Score > fused[j].Score })
+	if len(fused) > limit {
+		fused = fused[:limit]
+	}
+	return fused
 }

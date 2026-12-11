@@ -4,7 +4,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 
 ## 当前进度
 
-第一阶段 / 第 10 步：
+第一阶段 / 第 11 步：
 
 - Gin HTTP 服务骨架
 - `GET /api/v1/health/live` 存活探针
@@ -26,7 +26,7 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - `DELETE /api/v1/chat/history` 会话清理
 - Elasticsearch 知识索引自动创建
 - `POST /api/v1/knowledge/documents` 文档写入
-- `GET /api/v1/knowledge/search` BM25 检索
+- `GET /api/v1/knowledge/search` BM25 + dense_vector 混合检索
 - `DELETE /api/v1/knowledge/documents/:id` 文档删除
 - Eino Agent 自主调用知识检索、运行日志和健康检查工具
 - Redis、MySQL、Elasticsearch readiness 检查
@@ -44,11 +44,14 @@ Pilot 是一个按可运行纵向切片逐步构建的 AI 运维助手。本仓�
 - 工作台日志检索与 Grafana Elasticsearch Logs 数据源
 - `search_knowledge`、`search_runtime_logs`、`check_service_health` 三个类型安全工具
 - 工具调用轮次上限、结果长度限制与提示注入防护
+- DashScope `text-embedding-v3` 的 Eino Embedding 组件
+- Elasticsearch cosine KNN 向量召回与 RRF 排名融合
+- 旧索引 dense_vector 映射自动补齐
 - 模型调用超时、请求大小限制和严格 JSON 校验
 - 进程信号监听与优雅关闭
 - 配置、健康检查、模型初始化、Chat 控制器、HTTP 路由和静态资源测试
 
-同步 ReAct Agent、会话记忆、BM25 RAG、Prometheus 指标、OTLP Trace、Elasticsearch 运行日志与完整本地依赖编排已经接入。SSE 与向量召回尚未接入。
+同步 ReAct Agent、会话记忆、BM25 + 向量混合 RAG、Prometheus 指标、OTLP Trace、Elasticsearch 运行日志与完整本地依赖编排已经接入。按当前阶段约定，SSE 暂不实现。
 
 ## 运行
 

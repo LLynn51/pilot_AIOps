@@ -13,6 +13,7 @@ import (
 	"time"
 
 	agentcore "pilot/internal/ai/agent"
+	"pilot/internal/ai/embeddings"
 	"pilot/internal/ai/models"
 	agenttools "pilot/internal/ai/tools"
 	"pilot/internal/config"
@@ -69,7 +70,12 @@ func main() {
 		}
 	}()
 
-	knowledgeStore, err := knowledge.NewStore(startupCtx, cfg.Elasticsearch)
+	embedder, err := embeddings.NewDashScope(cfg.LLM.EmbeddingModel)
+	if err != nil {
+		slog.Error("initialize Eino embedding model", "error", err)
+		os.Exit(1)
+	}
+	knowledgeStore, err := knowledge.NewStore(startupCtx, cfg.Elasticsearch, embedder, cfg.LLM.EmbeddingModel.Dimensions)
 	if err != nil {
 		slog.Error("initialize Elasticsearch knowledge store", "error", err)
 		os.Exit(1)

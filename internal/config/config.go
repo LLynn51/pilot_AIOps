@@ -30,7 +30,8 @@ type ServerConfig struct {
 }
 
 type LLMConfig struct {
-	MainModel ModelConfig `yaml:"main_model"`
+	MainModel      ModelConfig     `yaml:"main_model"`
+	EmbeddingModel EmbeddingConfig `yaml:"embedding_model"`
 }
 
 type ModelConfig struct {
@@ -39,6 +40,14 @@ type ModelConfig struct {
 	Model       string  `yaml:"model"`
 	Temperature float64 `yaml:"temperature"`
 	MaxTokens   int     `yaml:"max_tokens"`
+}
+
+type EmbeddingConfig struct {
+	APIKey         string `yaml:"api_key"`
+	BaseURL        string `yaml:"base_url"`
+	Model          string `yaml:"model"`
+	Dimensions     int    `yaml:"dimensions"`
+	TimeoutSeconds int    `yaml:"timeout"`
 }
 
 type AgentConfig struct {

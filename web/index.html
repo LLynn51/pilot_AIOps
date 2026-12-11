@@ -36,7 +36,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span class="version">CORE · STEP 10</span>
+          <span class="version">CORE · STEP 11</span>
           <span id="serviceStatus" class="status-chip is-checking" role="status" aria-live="polite">
             <span class="status-dot"></span>
             正在检查服务
@@ -142,7 +142,7 @@
               <span class="section-tag">KNOWLEDGE</span>
               <h2>知识库</h2>
             </div>
-              <span class="stage-badge is-live">Elasticsearch · BM25</span>
+              <span class="stage-badge is-live">BM25 + Vector · RRF</span>
           </div>
           <div class="knowledge-grid">
             <form id="knowledgeForm" class="knowledge-form">
@@ -161,7 +161,7 @@
                 <input id="knowledgeQuery" maxlength="1000" placeholder="搜索知识库" required />
                 <button class="ghost-button" type="submit">检索</button>
               </form>
-              <p id="knowledgeNotice" class="knowledge-notice" aria-live="polite">写入文档后，可在这里验证 BM25 检索结果。</p>
+              <p id="knowledgeNotice" class="knowledge-notice" aria-live="polite">写入文档后，可在这里验证 BM25 与向量召回的 RRF 融合结果。</p>
               <div id="knowledgeResults" class="knowledge-results"></div>
             </div>
           </div>
