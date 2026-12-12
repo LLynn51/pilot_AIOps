@@ -274,8 +274,8 @@ function renderKnowledgeResults(results) {
     const remove = document.createElement('button');
     const doc = result.document || {};
     title.textContent = doc.title || '未命名文档';
-    score.textContent = `相关度 ${Number(result.score || 0).toFixed(2)}`;
-    source.textContent = doc.source || doc.id || '知识库';
+    score.textContent = `排序分数 ${Number(result.score || 0).toFixed(4)}`;
+    source.textContent = `${doc.source || doc.id || '知识库'}${doc.chunk_id ? ` · 分块 ${doc.chunk_index + 1}/${doc.chunk_count} · rune ${doc.start_rune}–${doc.end_rune}` : ''} · ${result.method || 'hybrid'}${result.degraded ? ' · 降级检索' : ''}`;
     content.textContent = doc.content || '';
     remove.type = 'button';
     remove.className = 'text-button is-danger';
@@ -315,7 +315,7 @@ async function submitKnowledge(event) {
     });
     const payload = await response.json();
     if (!response.ok || !payload.success) throw new Error(payload.message || '写入失败');
-    knowledgeNotice.textContent = `已写入：${payload.data.title}`;
+    knowledgeNotice.textContent = `已写入：${payload.data.title} · ${payload.data.chunk_count || 1} 个分块`;
     knowledgeForm.reset();
   } catch (error) {
     knowledgeNotice.textContent = error instanceof Error ? error.message : '写入失败';
@@ -331,13 +331,13 @@ async function searchKnowledge(event) {
   knowledgeNotice.textContent = '正在检索…';
   try {
     const params = new URLSearchParams({ q: query, limit: '10' });
-    const response = await fetch(`/api/v1/knowledge/search?${params}`, { headers: { Accept: 'application/json' } });
+    const response = await fetch(`/api/v1/knowledge/search/detailed?${params}`, { headers: { Accept: 'application/json' } });
     const payload = await response.json();
-    if (!response.ok || !payload.success || !Array.isArray(payload.data)) {
+    if (!response.ok || !payload.success || !Array.isArray(payload.data?.items)) {
       throw new Error(payload.message || '检索失败');
     }
-    renderKnowledgeResults(payload.data);
-    knowledgeNotice.textContent = payload.data.length ? `找到 ${payload.data.length} 条结果。` : '没有找到相关文档。';
+    renderKnowledgeResults(payload.data.items);
+    knowledgeNotice.textContent = `${payload.data.items.length} 个相关分块 · ${payload.data.method}${payload.data.degraded ? ` · 降级：${payload.data.limitations.join('；')}` : ''}`;
   } catch (error) {
     knowledgeNotice.textContent = error instanceof Error ? error.message : '检索失败';
   }

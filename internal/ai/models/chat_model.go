@@ -12,14 +12,14 @@ import (
 
 	"pilot/internal/ai/chat"
 	"pilot/internal/config"
+	"pilot/internal/prompts"
 )
-
-const systemPrompt = `你是 Pilot AI 运维助手。请基于已有证据进行清晰、谨慎的分析；缺少证据时应明确说明，不得编造事实。`
 
 // ChatModel adapts Eino's OpenAI-compatible model to the application's
 // synchronous chat.Provider contract.
 type ChatModel struct {
-	model *openai.ChatModel
+	model        *openai.ChatModel
+	systemPrompt string
 }
 
 func NewChatModel(ctx context.Context, cfg config.ModelConfig) (*ChatModel, error) {
@@ -51,8 +51,14 @@ func NewChatModel(ctx context.Context, cfg config.ModelConfig) (*ChatModel, erro
 	if err != nil {
 		return nil, fmt.Errorf("create Eino chat model: %w", err)
 	}
-	return &ChatModel{model: model}, nil
+	catalog, err := prompts.Load("")
+	if err != nil {
+		return nil, err
+	}
+	return &ChatModel{model: model, systemPrompt: catalog.ModelSystem}, nil
 }
+
+func (m *ChatModel) SetSystemPrompt(prompt string) { m.systemPrompt = prompt }
 
 func (m *ChatModel) ToolCallingModel() model.ToolCallingChatModel {
 	return m.model
@@ -60,7 +66,7 @@ func (m *ChatModel) ToolCallingModel() model.ToolCallingChatModel {
 
 func (m *ChatModel) Generate(ctx context.Context, messages []chat.Message) (string, error) {
 	modelMessages := make([]*schema.Message, 0, len(messages)+1)
-	modelMessages = append(modelMessages, schema.SystemMessage(systemPrompt))
+	modelMessages = append(modelMessages, schema.SystemMessage(m.systemPrompt))
 	for _, message := range messages {
 		content := strings.TrimSpace(message.Content)
 		if content == "" {

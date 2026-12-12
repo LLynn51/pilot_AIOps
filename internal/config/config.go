@@ -24,6 +24,9 @@ type Config struct {
 	Elasticsearch ElasticsearchConfig `yaml:"elasticsearch"`
 	Observability ObservabilityConfig `yaml:"observability"`
 	RAG           RAGConfig           `yaml:"rag"`
+	Prompts       struct {
+		Path string `yaml:"path"`
+	} `yaml:"prompts"`
 }
 
 type ServerConfig struct {
@@ -88,8 +91,9 @@ type RedisConfig struct {
 }
 
 type RedisMemoryConfig struct {
-	TTLSeconds  int `yaml:"ttl"`
-	MaxMessages int `yaml:"max_messages"`
+	SummaryRunes int `yaml:"summary_runes"`
+	TTLSeconds   int `yaml:"ttl"`
+	MaxMessages  int `yaml:"max_messages"`
 }
 
 type DatabaseConfig struct {

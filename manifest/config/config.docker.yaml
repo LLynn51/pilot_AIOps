@@ -44,7 +44,7 @@ elasticsearch:
     - "http://elasticsearch:9200"
   username: ""
   password: ""
-  knowledge_index: "pilot_knowledge"
+  knowledge_index: "pilot_knowledge_chunks_v1"
   timeout: 10
 
 observability:
@@ -58,3 +58,10 @@ observability:
   trace_sample_ratio: 1.0
   runtime_log_index: "pilot_runtime_logs"
   log_queue_size: 1024
+
+rag:
+  chunk_size: 800
+  chunk_overlap: 120
+  candidate_multiplier: 3
+  max_chunks_per_doc: 2
+  reranker_mode: lexical

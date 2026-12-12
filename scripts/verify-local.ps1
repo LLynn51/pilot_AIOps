@@ -13,15 +13,18 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Pilot build failed" }
   go build -trimpath -o artifacts/runtime/e2echeck ./cmd/e2echeck
   if ($LASTEXITCODE -ne 0) { throw "E2E build failed" }
+  go build -trimpath -o artifacts/runtime/migrateknowledge ./cmd/migrateknowledge
+  if ($LASTEXITCODE -ne 0) { throw "Migration tool build failed" }
   @"
 FROM $RuntimeImage
 COPY artifacts/runtime/pilot /app/pilot
 COPY artifacts/runtime/e2echeck /app/e2echeck
+COPY artifacts/runtime/migrateknowledge /app/migrateknowledge
 COPY manifest /app/manifest
 "@ | Set-Content -Encoding utf8 artifacts/runtime/Dockerfile
   docker build --pull=false -f artifacts/runtime/Dockerfile -t pilot-pilot:latest .
   if ($LASTEXITCODE -ne 0) { throw "Local runtime image build failed" }
-  docker compose up -d --no-build pilot
+  docker compose up -d --no-build --wait --wait-timeout 120 pilot prometheus
   if ($LASTEXITCODE -ne 0) { throw "Pilot start failed" }
   docker compose exec -T pilot /app/e2echeck -config /app/manifest/config/config.docker.yaml
   if ($LASTEXITCODE -ne 0) { throw "E2E verification failed" }

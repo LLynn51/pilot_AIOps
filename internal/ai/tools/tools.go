@@ -37,10 +37,18 @@ type knowledgeInput struct {
 }
 
 type knowledgeFact struct {
+	DocID   string  `json:"doc_id"`
+	ChunkID string  `json:"chunk_id"`
 	Title   string  `json:"title"`
 	Source  string  `json:"source,omitempty"`
 	Content string  `json:"content"`
 	Score   float64 `json:"score"`
+}
+
+type knowledgeOutput struct {
+	Items       []knowledgeFact `json:"items"`
+	Degraded    bool            `json:"degraded"`
+	Limitations []string        `json:"limitations,omitempty"`
 }
 
 type logInput struct {
@@ -57,24 +65,39 @@ func New(deps Dependencies) ([]componenttool.BaseTool, error) {
 	}
 	knowledgeTool, err := toolutils.InferTool("search_knowledge",
 		"检索内部运维手册、故障案例和最佳实践。需要历史经验或标准步骤时调用。",
-		func(ctx context.Context, input knowledgeInput) ([]knowledgeFact, error) {
+		func(ctx context.Context, input knowledgeInput) (knowledgeOutput, error) {
 			input.Query = strings.TrimSpace(input.Query)
 			if input.Query == "" {
-				return nil, fmt.Errorf("query is required")
+				return knowledgeOutput{}, fmt.Errorf("query is required")
 			}
 			limit := clamp(input.Limit, 3, 1, 5)
-			results, err := deps.Knowledge.Search(ctx, input.Query, limit)
+			var results []knowledge.SearchResult
+			var err error
+			output := knowledgeOutput{}
+			if detailed, ok := deps.Knowledge.(interface {
+				SearchDetailed(context.Context, string, int) (knowledge.SearchReport, error)
+			}); ok {
+				report, e := detailed.SearchDetailed(ctx, input.Query, limit)
+				results = report.Items
+				err = e
+				output.Degraded = report.Degraded
+				output.Limitations = report.Limitations
+			} else {
+				results, err = deps.Knowledge.Search(ctx, input.Query, limit)
+			}
 			if err != nil {
-				return nil, err
+				return knowledgeOutput{}, err
 			}
 			facts := make([]knowledgeFact, 0, len(results))
 			for _, result := range results {
 				facts = append(facts, knowledgeFact{
+					DocID: result.Document.DocID, ChunkID: result.Document.ChunkID,
 					Title: result.Document.Title, Source: result.Document.Source,
 					Content: truncate(result.Document.Content, 4000), Score: result.Score,
 				})
 			}
-			return facts, nil
+			output.Items = facts
+			return output, nil
 		})
 	if err != nil {
 		return nil, fmt.Errorf("create knowledge tool: %w", err)

@@ -21,6 +21,7 @@ type APIError struct {
 }
 
 var (
+	ErrConflict        = APIError{Status: http.StatusConflict, Code: "CONFLICT", Message: "resource changed concurrently; retry request"}
 	ErrInvalidArgument = APIError{
 		Status:  http.StatusBadRequest,
 		Code:    "INVALID_ARGUMENT",

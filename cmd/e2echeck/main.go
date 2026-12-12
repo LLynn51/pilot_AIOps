@@ -107,8 +107,13 @@ func verify(cfg *config.Config, base, prom, jaeger string) error {
 	query := url.Values{"user_id": {id}, "session_id": {id}}.Encode()
 	defer api("DELETE", base+"/api/v1/chat/history?"+query, nil, nil)
 	defer api("DELETE", base+"/api/v1/knowledge/documents/"+id, nil, nil)
-	if _, err := api("POST", base+"/api/v1/knowledge/documents", map[string]string{"id": id, "title": id, "source": "e2echeck", "content": "When checking Pilot, inspect readiness, error rates and downstream latency. Reference " + id}, nil); err != nil {
+	content := strings.Repeat("When checking Pilot inspect readiness, error rates and downstream latency. ", 40) + " UniqueTail-" + id
+	var uploaded knowledge.Document
+	if _, err := api("POST", base+"/api/v1/knowledge/documents", map[string]string{"id": id, "title": id, "source": "e2echeck", "content": content}, &uploaded); err != nil {
 		return errors.New("knowledge upload failed")
+	}
+	if uploaded.ChunkCount < 2 {
+		return errors.New("long knowledge document was not chunked")
 	}
 	var hits []knowledge.SearchResult
 	if _, err := api("GET", base+"/api/v1/knowledge/search?q="+url.QueryEscape(id)+"&limit=10", nil, &hits); err != nil {
@@ -122,6 +127,19 @@ func verify(cfg *config.Config, base, prom, jaeger string) error {
 	}
 	if !found {
 		return errors.New("search did not return the uploaded document identity")
+	}
+	var detailed knowledge.SearchReport
+	if _, err := api("GET", base+"/api/v1/knowledge/search/detailed?q="+url.QueryEscape("UniqueTail-"+id), nil, &detailed); err != nil {
+		return errors.New("detailed RAG search failed")
+	}
+	tailFound := false
+	for _, hit := range detailed.Items {
+		if hit.Document.ID == id && strings.Contains(hit.Document.Content, "UniqueTail-"+id) && hit.Document.ChunkID != "" && len([]rune(hit.Document.Content)) <= cfg.RAG.ChunkSize {
+			tailFound = true
+		}
+	}
+	if !tailFound {
+		return errors.New("tail chunk missing from long-document retrieval")
 	}
 	var answer string
 	traceID, err := api("POST", base+"/api/v1/chat", map[string]string{"user_id": id, "session_id": id, "query": "请查询知识库中 " + id + " 的检查建议并简短回答。"}, &answer)

@@ -23,6 +23,7 @@ import (
 	"pilot/internal/knowledge"
 	"pilot/internal/memory"
 	"pilot/internal/observability"
+	"pilot/internal/prompts"
 	"pilot/pkg/envloader"
 	redisclient "pilot/pkg/redis"
 )
@@ -38,6 +39,11 @@ func main() {
 	cfg, err := config.Load(config.ResolvePath(*configPath))
 	if err != nil {
 		slog.Error("load configuration", "error", err)
+		os.Exit(1)
+	}
+	catalog, err := prompts.Load(cfg.Prompts.Path)
+	if err != nil {
+		slog.Error("load prompt catalog", "error", err)
 		os.Exit(1)
 	}
 	startupCtx, startupCancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -75,7 +81,7 @@ func main() {
 		slog.Error("initialize Eino embedding model", "error", err)
 		os.Exit(1)
 	}
-	knowledgeStore, err := knowledge.NewStore(startupCtx, cfg.Elasticsearch, embedder, cfg.LLM.EmbeddingModel.Dimensions)
+	knowledgeStore, err := knowledge.NewStore(startupCtx, cfg.Elasticsearch, embedder, cfg.LLM.EmbeddingModel.Dimensions, cfg.RAG)
 	if err != nil {
 		slog.Error("initialize Elasticsearch knowledge store", "error", err)
 		os.Exit(1)
@@ -92,6 +98,8 @@ func main() {
 		os.Exit(1)
 	}
 	shortTerm := memory.NewShortTermMemory(redisClient, cfg.Redis.Memory)
+	chatModel.SetSystemPrompt(catalog.ModelSystem)
+	knowledgeStore.SetReranker(knowledge.ModelReranker{Provider: chatModel, SystemPrompt: catalog.RerankerSystem})
 	history := memory.NewConversationHistoryManager(db)
 	healthChecker := health.NewChecker("pilot-api",
 		health.Dependency{Name: "redis", Check: redisClient.Ping},
@@ -110,7 +118,7 @@ func main() {
 		os.Exit(1)
 	}
 	tools = append(tools, observationTools...)
-	agentProvider, err := agentcore.New(startupCtx, chatModel.ToolCallingModel(), tools, cfg.Agent.MaxSteps)
+	agentProvider, err := agentcore.New(startupCtx, chatModel.ToolCallingModel(), tools, cfg.Agent.MaxSteps, catalog.AgentSystem)
 	if err != nil {
 		slog.Error("initialize Eino ReAct agent", "error", err)
 		os.Exit(1)
@@ -129,7 +137,7 @@ func main() {
 		Handler: httpapi.NewRouter(healthChecker, httpapi.ChatRoutes{
 			Chat: chatController.Chat, GetHistory: chatController.GetHistory, ClearHistory: chatController.ClearHistory,
 		}, httpapi.KnowledgeRoutes{
-			Upsert: knowledgeController.Upsert, Search: knowledgeController.Search, Delete: knowledgeController.Delete,
+			Upsert: knowledgeController.Upsert, Search: knowledgeController.Search, Delete: knowledgeController.Delete, SearchDetailed: knowledgeController.SearchDetailed,
 		}, httpapi.ObservabilityRoutes{
 			Middleware: telemetry.HTTPMiddleware(), MetricsPath: cfg.Observability.MetricsPath, Metrics: telemetry.MetricsHandler(),
 			SearchLogs: observabilityController.SearchLogs,

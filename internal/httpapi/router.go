@@ -22,9 +22,10 @@ type ChatRoutes struct {
 }
 
 type KnowledgeRoutes struct {
-	Upsert gin.HandlerFunc
-	Search gin.HandlerFunc
-	Delete gin.HandlerFunc
+	Upsert         gin.HandlerFunc
+	Search         gin.HandlerFunc
+	Delete         gin.HandlerFunc
+	SearchDetailed gin.HandlerFunc
 }
 
 type ObservabilityRoutes struct {
@@ -84,6 +85,9 @@ func NewRouter(checker *health.Checker, chatRoutes ChatRoutes, knowledgeRoutes K
 	}
 	if knowledgeRoutes.Search != nil {
 		api.GET("/knowledge/search", knowledgeRoutes.Search)
+	}
+	if knowledgeRoutes.SearchDetailed != nil {
+		api.GET("/knowledge/search/detailed", knowledgeRoutes.SearchDetailed)
 	}
 	if knowledgeRoutes.Delete != nil {
 		api.DELETE("/knowledge/documents/:id", knowledgeRoutes.Delete)
