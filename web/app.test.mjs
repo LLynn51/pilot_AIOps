@@ -10,6 +10,7 @@ class Element {
   disabled = false;
   textContent = '';
   classList = { toggle() {} };
+  style = {};
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
   addEventListener(name, listener) { this.listeners[name] = listener; }
@@ -31,6 +32,7 @@ function app(fetcher) {
       },
       querySelectorAll: () => [],
       createElement: () => new Element(),
+      createElementNS: () => new Element(),
       createTextNode: (textContent) => ({ textContent }),
     },
     window: {
@@ -39,6 +41,7 @@ function app(fetcher) {
       history: { replaceState() {} }, location: { hash: '' },
     },
     URLSearchParams,
+    AbortSignal,
     fetch: fetcher || (async () => ({ ok: true, json: async () => ({ success: true, data: { ready: true } }) })),
   });
   vm.runInContext(readFileSync(new URL('./app.js', import.meta.url), 'utf8'), context);
@@ -84,4 +87,14 @@ test('metric parsing only sums the requested family', () => {
   const { run } = app();
   const metrics = 'x_total{status="200"} 3\nx_total_extra 99\nx_total{status="500"} 2';
   assert.equal(run(`sumMetric(${JSON.stringify(metrics)}, "x_total")`), 5);
+});
+
+test('overview renders source limitations and labels from actual data', async () => {
+  const { nodes } = app(async (url) => ({ ok: true, json: async () => ({ success: true, data: url.includes('overview') ? {
+    alerts: [{ name: 'PilotUnavailable', state: 'firing', annotations: { description: '<unsafe>' } }], metrics: [],
+    limitations: ['logs unavailable'], degraded: true,
+  } : { ready: true } }) }));
+  await nodes.get('#observationForm').listeners.submit({ preventDefault() {} });
+  assert.match(nodes.get('#observationNotice').textContent, /logs unavailable/);
+  assert.equal(nodes.get('#alertResults').children[0].children[1].textContent, '<unsafe>');
 });

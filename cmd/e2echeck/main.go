@@ -171,6 +171,24 @@ func verify(cfg *config.Config, base, prom, jaeger string) error {
 	if !eventually(func() bool { return rawContains(jaeger+"/api/traces/"+traceID, traceID) }) {
 		return errors.New("matching Jaeger trace not exported")
 	}
+	var metricResult struct {
+		Items []observability.MetricPoint `json:"items"`
+	}
+	if _, err := api("POST", base+"/api/v1/observability/metrics", map[string]any{"query": "up", "duration_minutes": 5}, &metricResult); err != nil || len(metricResult.Items) == 0 {
+		return errors.New("Pilot Prometheus query API returned no samples")
+	}
+	var alerts []observability.Alert
+	if _, err := api("POST", base+"/api/v1/observability/alerts", map[string]any{}, &alerts); err != nil {
+		return errors.New("Pilot alerts query API failed")
+	}
+	var spans []observability.TraceSpan
+	if _, err := api("POST", base+"/api/v1/observability/traces", map[string]any{"trace_id": traceID, "limit": 500}, &spans); err != nil || len(spans) == 0 {
+		return errors.New("Pilot Jaeger query API returned no spans")
+	}
+	var logResult observability.LogsResult
+	if _, err := api("POST", base+"/api/v1/observability/logs", map[string]any{"trace_id": traceID, "duration_minutes": 5}, &logResult); err != nil || logResult.Summary.Returned == 0 {
+		return errors.New("Pilot bounded log API did not return the Chat trace")
+	}
 	return nil
 }
 

@@ -1,0 +1,17 @@
+groups:
+  - name: pilot
+    rules:
+      - alert: PilotUnavailable
+        expr: up{job="pilot-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          description: Pilot scrape target has been unavailable for one minute.
+      - alert: PilotHTTPErrorRate
+        expr: sum by (service) (rate(pilot_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum by (service) (rate(pilot_http_requests_total[5m])), 0.001) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          description: Pilot HTTP server error ratio exceeds five percent.

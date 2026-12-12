@@ -108,10 +108,29 @@
           </div>
           <div class="metric-grid">
             <article><span>HTTP 请求</span><strong id="httpRequestCount">—</strong><small>pilot_http_requests_total</small></article>
-            <article><span>模型调用</span><strong id="chatRequestCount">—</strong><small>pilot_chat_requests_total</small></article>
+            <article><span>Agent 对话执行</span><strong id="chatRequestCount">—</strong><small>pilot_chat_requests_total</small></article>
             <article><span>链路导出</span><strong id="traceExportStatus">OTLP</strong><small>Trace ID 随响应返回</small></article>
           </div>
           <p id="metricsNotice" class="knowledge-notice" aria-live="polite">切换到本页时读取实时 Prometheus 指标。</p>
+          <form id="observationForm" class="knowledge-form">
+            <label for="observationService">服务（留空查询全部服务）</label>
+            <input id="observationService" maxlength="128" placeholder="pilot-api" />
+            <label for="observationWindow">最近多少分钟</label>
+            <input id="observationWindow" type="number" min="1" max="1440" value="30" required />
+            <label for="observationQuery">PromQL</label>
+            <input id="observationQuery" maxlength="1000" value="up" required />
+            <button id="queryObservation" class="ghost-button" type="submit">查询告警与指标</button>
+          </form>
+          <p id="observationNotice" class="knowledge-notice" role="status" aria-live="polite"></p>
+          <div id="alertResults" class="log-results" aria-label="当前活跃告警"></div>
+          <div id="metricResults" class="log-results" aria-label="指标时间序列"></div>
+          <form id="traceForm" class="search-bar">
+            <label for="traceInput">Trace ID</label>
+            <input id="traceInput" maxlength="32" pattern="[0-9a-fA-F]{16}|[0-9a-fA-F]{32}" required />
+            <button class="ghost-button" type="submit">查询链路</button>
+          </form>
+          <p id="traceNotice" class="knowledge-notice" role="status" aria-live="polite"></p>
+          <div id="traceResults" class="log-results" aria-label="调用链 Span"></div>
           <div class="log-explorer">
             <div class="panel-heading">
               <div>
@@ -125,9 +144,11 @@
               <label class="sr-only" for="logLevel">日志级别</label>
               <select id="logLevel">
                 <option value="">全部级别</option>
+                <option value="DEBUG">DEBUG</option>
                 <option value="INFO">INFO</option>
                 <option value="WARN">WARN</option>
                 <option value="ERROR">ERROR</option>
+                <option value="FATAL">FATAL</option>
               </select>
               <button class="ghost-button" type="submit">查询</button>
             </form>

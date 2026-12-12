@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
@@ -22,6 +23,7 @@ type Config struct {
 	Database      DatabaseConfig      `yaml:"database"`
 	Elasticsearch ElasticsearchConfig `yaml:"elasticsearch"`
 	Observability ObservabilityConfig `yaml:"observability"`
+	RAG           RAGConfig           `yaml:"rag"`
 }
 
 type ServerConfig struct {
@@ -53,6 +55,28 @@ type EmbeddingConfig struct {
 type AgentConfig struct {
 	TimeoutSeconds int `yaml:"timeout"`
 	MaxSteps       int `yaml:"max_steps"`
+}
+
+type RAGConfig struct {
+	ChunkSize           int    `yaml:"chunk_size"`
+	ChunkOverlap        int    `yaml:"chunk_overlap"`
+	CandidateMultiplier int    `yaml:"candidate_multiplier"`
+	MaxChunksPerDoc     int    `yaml:"max_chunks_per_doc"`
+	RerankerMode        string `yaml:"reranker_mode"`
+}
+
+func DefaultRAG() RAGConfig {
+	return RAGConfig{ChunkSize: 800, ChunkOverlap: 120, CandidateMultiplier: 3, MaxChunksPerDoc: 2, RerankerMode: "lexical"}
+}
+
+func (c RAGConfig) Validate() error {
+	if c.ChunkSize < 64 || c.ChunkSize > 5000 || c.ChunkOverlap < 0 || c.ChunkOverlap >= c.ChunkSize || c.CandidateMultiplier < 1 || c.CandidateMultiplier > 10 || c.MaxChunksPerDoc < 1 || c.MaxChunksPerDoc > 50 {
+		return errors.New("invalid rag budgets")
+	}
+	if c.RerankerMode != "lexical" && c.RerankerMode != "model" {
+		return errors.New("rag.reranker_mode must be lexical or model")
+	}
+	return nil
 }
 
 type RedisConfig struct {
@@ -88,13 +112,16 @@ type ElasticsearchConfig struct {
 }
 
 type ObservabilityConfig struct {
-	ServiceName      string  `yaml:"service_name"`
-	MetricsPath      string  `yaml:"metrics_path"`
-	OTLPEndpoint     string  `yaml:"otlp_endpoint"`
-	OTLPInsecure     bool    `yaml:"otlp_insecure"`
-	TraceSampleRatio float64 `yaml:"trace_sample_ratio"`
-	RuntimeLogIndex  string  `yaml:"runtime_log_index"`
-	LogQueueSize     int     `yaml:"log_queue_size"`
+	PrometheusURL       string  `yaml:"prometheus_url"`
+	JaegerURL           string  `yaml:"jaeger_url"`
+	QueryTimeoutSeconds int     `yaml:"query_timeout"`
+	ServiceName         string  `yaml:"service_name"`
+	MetricsPath         string  `yaml:"metrics_path"`
+	OTLPEndpoint        string  `yaml:"otlp_endpoint"`
+	OTLPInsecure        bool    `yaml:"otlp_insecure"`
+	TraceSampleRatio    float64 `yaml:"trace_sample_ratio"`
+	RuntimeLogIndex     string  `yaml:"runtime_log_index"`
+	LogQueueSize        int     `yaml:"log_queue_size"`
 }
 
 // ResolvePath applies command line, environment variable, then default precedence.
@@ -119,6 +146,7 @@ func Load(path string) (*Config, error) {
 	decoder.KnownFields(true)
 
 	var cfg Config
+	cfg.RAG = DefaultRAG()
 	if err := decoder.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
@@ -130,6 +158,15 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
 
+	if cfg.Observability.PrometheusURL == "" {
+		cfg.Observability.PrometheusURL = "http://127.0.0.1:9090"
+	}
+	if cfg.Observability.JaegerURL == "" {
+		cfg.Observability.JaegerURL = "http://127.0.0.1:16686"
+	}
+	if cfg.Observability.QueryTimeoutSeconds == 0 {
+		cfg.Observability.QueryTimeoutSeconds = 10
+	}
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("validate %s: %w", path, err)
 	}
@@ -137,6 +174,18 @@ func Load(path string) (*Config, error) {
 }
 
 func (c Config) validate() error {
+	if err := c.RAG.Validate(); err != nil {
+		return err
+	}
+	for _, endpoint := range []string{c.Observability.PrometheusURL, c.Observability.JaegerURL} {
+		parsed, err := url.Parse(endpoint)
+		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return errors.New("invalid observability query URL")
+		}
+	}
+	if c.Observability.QueryTimeoutSeconds < 1 || c.Observability.QueryTimeoutSeconds > 120 {
+		return errors.New("invalid observability query timeout")
+	}
 	if strings.TrimSpace(c.Server.Address) == "" {
 		return errors.New("server.address is required")
 	}

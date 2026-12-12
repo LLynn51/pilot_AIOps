@@ -43,6 +43,90 @@ const logQuery = document.querySelector('#logQuery');
 const logLevel = document.querySelector('#logLevel');
 const logNotice = document.querySelector('#logNotice');
 const logResults = document.querySelector('#logResults');
+const observationForm = document.querySelector('#observationForm');
+const observationService = document.querySelector('#observationService');
+const observationWindow = document.querySelector('#observationWindow');
+const observationQuery = document.querySelector('#observationQuery');
+const observationNotice = document.querySelector('#observationNotice');
+const alertResults = document.querySelector('#alertResults');
+const metricResults = document.querySelector('#metricResults');
+const traceInput = document.querySelector('#traceInput');
+const traceNotice = document.querySelector('#traceNotice');
+const traceResults = document.querySelector('#traceResults');
+
+function observationParams() {
+  return { service: observationService.value.trim(), duration_minutes: Number(observationWindow.value || 30) };
+}
+
+async function observationRequest(path, input) {
+  const response = await fetch(`/api/v1/observability/${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(input), signal: AbortSignal.timeout(20000),
+  });
+  const payload = await response.json();
+  if (!response.ok || !payload.success) throw new Error(payload.message || '查询失败');
+  return payload.data;
+}
+
+function textCard(container, heading, text) {
+  const card = document.createElement('article');
+  const title = document.createElement('strong');
+  const body = document.createElement('p');
+  title.textContent = heading; body.textContent = text;
+  card.append(title, body); container.append(card);
+  return card;
+}
+
+function renderMetricSeries(points) {
+  metricResults.replaceChildren();
+  const groups = new Map();
+  points.forEach((point) => {
+    const key = JSON.stringify(Object.entries(point.labels || {}).sort());
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(point);
+  });
+  groups.forEach((series, key) => {
+    const finite = series.filter((p) => typeof p.value === 'number' && Number.isFinite(p.value));
+    const latest = series.at(-1);
+    const card = textCard(metricResults, key, `${series.length} 个样本 · 最新 ${latest.value ?? latest.special ?? '不可用'} · ${new Date(latest.timestamp).toLocaleString()}`);
+    if (finite.length < 2) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 600 100'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', '当前序列指标趋势'); svg.style.width = '100%'; svg.style.maxHeight = '120px';
+    const low = Math.min(...finite.map((p) => p.value));
+    const high = Math.max(...finite.map((p) => p.value));
+    const first = Date.parse(finite[0].timestamp); const last = Date.parse(finite.at(-1).timestamp);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    line.setAttribute('points', finite.map((p) => `${5 + 590 * (Date.parse(p.timestamp) - first) / (last - first || 1)},${95 - 90 * (p.value - low) / (high - low || 1)}`).join(' '));
+    line.setAttribute('fill', 'none'); line.setAttribute('stroke', 'currentColor'); line.setAttribute('stroke-width', '2');
+    svg.append(line); card.append(svg);
+  });
+}
+
+async function loadObservation(event) {
+  event?.preventDefault();
+  observationNotice.textContent = '正在查询 Prometheus 和 Elasticsearch…';
+  try {
+    const data = await observationRequest('overview', { ...observationParams(), query: observationQuery.value.trim() || 'up' });
+    alertResults.replaceChildren();
+    (data.alerts || []).forEach((alert) => textCard(alertResults, `${alert.name} · ${alert.state}`, alert.annotations?.description || JSON.stringify(alert.labels)));
+    renderMetricSeries(data.metrics || []);
+    if (data.logs) renderLogs(data.logs.items || []);
+    observationNotice.textContent = data.degraded ? `部分数据不可用：${data.limitations.join('；')}` : `当前告警 ${(data.alerts || []).length} 条，指标 ${(data.metrics || []).length} 个样本。Prometheus 只提供当前活跃告警。`;
+  } catch (error) {
+    alertResults.replaceChildren(); metricResults.replaceChildren();
+    observationNotice.textContent = error instanceof Error ? error.message : '查询失败';
+  }
+}
+
+async function loadTrace(event) {
+  event?.preventDefault(); traceNotice.textContent = '正在查询 Jaeger…'; traceResults.replaceChildren();
+  try {
+    const spans = await observationRequest('traces', { trace_id: traceInput.value.trim(), limit: 500 });
+    spans.forEach((span) => textCard(traceResults, `${span.service} · ${span.operation}`, `Span ${span.span_id} · 父级 ${span.parent_id || '无'} · ${span.duration_us} μs · ${new Date(span.start_time).toLocaleString()}`));
+    traceNotice.textContent = spans.length ? `返回 ${spans.length} 个 Span（上限 500）。` : '未找到匹配链路。';
+  } catch (error) { traceNotice.textContent = error instanceof Error ? error.message : '链路查询失败'; }
+}
 
 function getOrCreateID(key, prefix) {
   const existing = window.localStorage.getItem(key);
@@ -74,6 +158,7 @@ function showView(name) {
   if (name === 'observability') {
     loadMetrics();
     loadLogs();
+    loadObservation();
   }
 }
 
@@ -121,16 +206,9 @@ async function loadLogs(event) {
   event?.preventDefault();
   logNotice.textContent = '正在查询 Elasticsearch…';
   try {
-    const params = new URLSearchParams({ limit: '50' });
-    if (logQuery.value.trim()) params.set('q', logQuery.value.trim());
-    if (logLevel.value) params.set('level', logLevel.value);
-    const response = await fetch(`/api/v1/observability/logs?${params}`, { headers: { Accept: 'application/json' } });
-    const payload = await response.json();
-    if (!response.ok || !payload.success || !Array.isArray(payload.data)) {
-      throw new Error(payload.message || '日志查询失败');
-    }
-    renderLogs(payload.data);
-    logNotice.textContent = payload.data.length ? `返回最近 ${payload.data.length} 条日志。` : '没有匹配的运行日志。';
+    const data = await observationRequest('logs', { ...observationParams(), query: logQuery.value.trim(), level: logLevel.value, limit: 50 });
+    renderLogs(data.items);
+    logNotice.textContent = `采集 ${data.summary.collected_count} 条，返回 ${data.summary.returned_count} 条，预算省略 ${data.summary.omitted_count} 条。`;
   } catch (error) {
     logNotice.textContent = error instanceof Error ? error.message : '日志查询失败';
   }
@@ -347,6 +425,8 @@ clearHistoryButton.addEventListener('click', clearHistory);
 knowledgeForm.addEventListener('submit', submitKnowledge);
 knowledgeSearchForm.addEventListener('submit', searchKnowledge);
 logSearchForm.addEventListener('submit', loadLogs);
+observationForm.addEventListener('submit', loadObservation);
+document.querySelector('#traceForm').addEventListener('submit', loadTrace);
 chatInput.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();

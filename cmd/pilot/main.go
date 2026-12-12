@@ -98,24 +98,32 @@ func main() {
 		health.Dependency{Name: "mysql", Check: func(ctx context.Context) error { return memory.PingDB(ctx, db) }},
 		health.Dependency{Name: "elasticsearch", Check: knowledgeStore.Ping},
 	)
+	sources := observability.NewSources(cfg.Observability, logStore)
 	tools, err := agenttools.New(agenttools.Dependencies{Knowledge: knowledgeStore, Logs: logStore, Health: healthChecker})
 	if err != nil {
 		slog.Error("initialize agent tools", "error", err)
 		os.Exit(1)
 	}
+	observationTools, err := agenttools.NewObservationTools(sources)
+	if err != nil {
+		slog.Error("initialize observation tools")
+		os.Exit(1)
+	}
+	tools = append(tools, observationTools...)
 	agentProvider, err := agentcore.New(startupCtx, chatModel.ToolCallingModel(), tools, cfg.Agent.MaxSteps)
 	if err != nil {
 		slog.Error("initialize Eino ReAct agent", "error", err)
 		os.Exit(1)
 	}
 	logPipeline := observability.NewLogPipeline(logStore, cfg.Observability.LogQueueSize)
+	logPipeline.SetService(cfg.Observability.ServiceName)
 	slog.SetDefault(logPipeline.Logger())
 	chatController := controller.NewChatController(
 		telemetry.WrapChatProvider(agentProvider, cfg.LLM.MainModel.Model), shortTerm, history,
 		time.Duration(cfg.Agent.TimeoutSeconds)*time.Second,
 	)
 	knowledgeController := controller.NewKnowledgeController(knowledgeStore)
-	observabilityController := controller.NewObservabilityController(logStore)
+	observabilityController := controller.NewObservabilityController(logStore, sources)
 	server := &http.Server{
 		Addr: cfg.Server.Address,
 		Handler: httpapi.NewRouter(healthChecker, httpapi.ChatRoutes{
@@ -125,6 +133,8 @@ func main() {
 		}, httpapi.ObservabilityRoutes{
 			Middleware: telemetry.HTTPMiddleware(), MetricsPath: cfg.Observability.MetricsPath, Metrics: telemetry.MetricsHandler(),
 			SearchLogs: observabilityController.SearchLogs,
+			Alerts:     observabilityController.Alerts, QueryMetrics: observabilityController.Metrics,
+			Logs: observabilityController.Logs, Traces: observabilityController.Traces, Overview: observabilityController.Overview,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}

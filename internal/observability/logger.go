@@ -23,6 +23,11 @@ func (p *LogPipeline) Logger() *slog.Logger {
 	return p.logger
 }
 
+// SetService is called before exposing the logger to concurrent requests.
+func (p *LogPipeline) SetService(name string) {
+	p.logger = p.logger.With("service", name)
+}
+
 func (p *LogPipeline) Close(ctx context.Context) error {
 	return p.core.close(ctx)
 }

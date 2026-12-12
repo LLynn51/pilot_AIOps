@@ -64,6 +64,15 @@ func (s *LogStore) Index(ctx context.Context, entry LogEntry) error {
 }
 
 func (s *LogStore) Search(ctx context.Context, query, level string, limit int) ([]LogEntry, error) {
+	return s.SearchQuery(ctx, Query{Query: query, Level: level, Limit: limit})
+}
+
+func (s *LogStore) SearchQuery(ctx context.Context, q Query) ([]LogEntry, error) {
+	q, err := q.Normalize()
+	if err != nil {
+		return nil, err
+	}
+	query, level, limit := q.Query, q.Level, q.Limit
 	must := make([]any, 0, 1)
 	if query = strings.TrimSpace(query); query != "" {
 		must = append(must, map[string]any{"simple_query_string": map[string]any{
@@ -73,6 +82,14 @@ func (s *LogStore) Search(ctx context.Context, query, level string, limit int) (
 	filter := make([]any, 0, 1)
 	if level = strings.TrimSpace(strings.ToUpper(level)); level != "" {
 		filter = append(filter, map[string]any{"term": map[string]any{"level": level}})
+	}
+	start, end := q.Window()
+	filter = append(filter, map[string]any{"range": map[string]any{"timestamp": map[string]any{"gte": start.Format(time.RFC3339Nano), "lte": end.Format(time.RFC3339Nano)}}})
+	if q.Service != "" {
+		filter = append(filter, map[string]any{"term": map[string]any{"attributes.service": q.Service}})
+	}
+	if q.TraceID != "" {
+		filter = append(filter, map[string]any{"term": map[string]any{"trace_id": q.TraceID}})
 	}
 	payload := map[string]any{
 		"size":  limit,

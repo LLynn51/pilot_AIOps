@@ -6,7 +6,7 @@ llm:
   main_model:
     api_key: "${DASHSCOPE_API_KEY}"
     base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    model: "qwen-plus"
+    model: "qwen3.7-plus"
     temperature: 0.5
     max_tokens: 4096
   embedding_model:
@@ -31,7 +31,7 @@ redis:
 
 database:
   host: "127.0.0.1"
-  port: 3306
+  port: 3307
   user: "root"
   password: "${MYSQL_ROOT_PASSWORD}"
   name: "pilot"
@@ -48,6 +48,9 @@ elasticsearch:
   timeout: 10
 
 observability:
+  prometheus_url: "http://127.0.0.1:9090"
+  jaeger_url: "http://127.0.0.1:16686"
+  query_timeout: 10
   service_name: "pilot-api"
   metrics_path: "/metrics"
   otlp_endpoint: "127.0.0.1:4318"

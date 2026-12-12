@@ -28,10 +28,15 @@ type KnowledgeRoutes struct {
 }
 
 type ObservabilityRoutes struct {
-	Middleware  gin.HandlerFunc
-	MetricsPath string
-	Metrics     http.Handler
-	SearchLogs  gin.HandlerFunc
+	Middleware   gin.HandlerFunc
+	MetricsPath  string
+	Metrics      http.Handler
+	SearchLogs   gin.HandlerFunc
+	Alerts       gin.HandlerFunc
+	QueryMetrics gin.HandlerFunc
+	Logs         gin.HandlerFunc
+	Traces       gin.HandlerFunc
+	Overview     gin.HandlerFunc
 }
 
 // NewRouter wires the HTTP surface that is currently implemented.
@@ -85,6 +90,11 @@ func NewRouter(checker *health.Checker, chatRoutes ChatRoutes, knowledgeRoutes K
 	}
 	if observabilityRoutes.SearchLogs != nil {
 		api.GET("/observability/logs", observabilityRoutes.SearchLogs)
+	}
+	for path, handler := range map[string]gin.HandlerFunc{"alerts": observabilityRoutes.Alerts, "metrics": observabilityRoutes.QueryMetrics, "logs": observabilityRoutes.Logs, "traces": observabilityRoutes.Traces, "overview": observabilityRoutes.Overview} {
+		if handler != nil {
+			api.POST("/observability/"+path, handler)
+		}
 	}
 
 	router.NoRoute(func(c *gin.Context) {
