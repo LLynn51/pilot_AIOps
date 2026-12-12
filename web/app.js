@@ -79,7 +79,7 @@ function showView(name) {
 
 function sumMetric(text, metricName) {
   return text.split('\n')
-    .filter((line) => line.startsWith(metricName) && !line.startsWith('#'))
+    .filter((line) => line.startsWith(`${metricName}{`) || line.startsWith(`${metricName} `))
     .reduce((sum, line) => sum + (Number(line.trim().split(/\s+/).at(-1)) || 0), 0);
 }
 
@@ -194,19 +194,19 @@ function renderKnowledgeResults(results) {
     const source = document.createElement('small');
     const content = document.createElement('p');
     const remove = document.createElement('button');
-    const document = result.document || {};
-    title.textContent = document.title || '未命名文档';
+    const doc = result.document || {};
+    title.textContent = doc.title || '未命名文档';
     score.textContent = `相关度 ${Number(result.score || 0).toFixed(2)}`;
-    source.textContent = document.source || document.id || '知识库';
-    content.textContent = document.content || '';
+    source.textContent = doc.source || doc.id || '知识库';
+    content.textContent = doc.content || '';
     remove.type = 'button';
     remove.className = 'text-button is-danger';
     remove.textContent = '删除';
     remove.addEventListener('click', async () => {
-      if (!document.id) return;
+      if (!doc.id) return;
       remove.disabled = true;
       try {
-        const response = await fetch(`/api/v1/knowledge/documents/${encodeURIComponent(document.id)}`, { method: 'DELETE' });
+        const response = await fetch(`/api/v1/knowledge/documents/${encodeURIComponent(doc.id)}`, { method: 'DELETE' });
         const payload = await response.json();
         if (!response.ok || !payload.success) throw new Error(payload.message || '删除失败');
         article.remove();

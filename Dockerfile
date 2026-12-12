@@ -5,12 +5,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/pilot ./cmd/pilot
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/e2echeck ./cmd/e2echeck
 
 FROM alpine:3.21
 
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=builder /out/pilot /app/pilot
+COPY --from=builder /out/e2echeck /app/e2echeck
 COPY manifest /app/manifest
 
 EXPOSE 8080
