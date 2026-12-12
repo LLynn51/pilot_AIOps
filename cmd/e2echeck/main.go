@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"pilot/internal/config"
@@ -20,6 +22,7 @@ import (
 	"pilot/internal/observability"
 	"pilot/pkg/envloader"
 	redisclient "pilot/pkg/redis"
+	"pilot/pkg/types"
 )
 
 var client = &http.Client{Timeout: 150 * time.Second}
@@ -29,14 +32,24 @@ func main() {
 	base := flag.String("base-url", "http://127.0.0.1:8080", "isolated Pilot URL")
 	prometheusURL := flag.String("prometheus", "http://prometheus:9090", "Prometheus URL")
 	jaegerURL := flag.String("jaeger", "http://jaeger:16686", "Jaeger URL")
+	worker := flag.String("memory-worker", "", "internal concurrency verifier session")
+	prefix := flag.String("worker-prefix", "", "internal worker identity")
 	flag.Parse()
 	if err := envloader.Load(); err != nil {
 		fmt.Fprintln(os.Stderr, "E2E: environment load failed")
 		os.Exit(1)
 	}
 	cfg, err := config.Load(config.ResolvePath(*configPath))
+	if err == nil && *worker != "" {
+		err = memoryWorker(cfg, *worker, *prefix)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "memory worker failed")
+			os.Exit(1)
+		}
+		return
+	}
 	if err == nil {
-		err = verify(cfg, strings.TrimRight(*base, "/"), *prometheusURL, *jaegerURL)
+		err = verify(cfg, strings.TrimRight(*base, "/"), *prometheusURL, *jaegerURL, config.ResolvePath(*configPath))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "E2E failed:", err)
@@ -96,7 +109,7 @@ func eventually(check func() bool) bool {
 	}
 }
 
-func verify(cfg *config.Config, base, prom, jaeger string) error {
+func verify(cfg *config.Config, base, prom, jaeger, path string) error {
 	var ready struct {
 		Ready bool `json:"ready"`
 	}
@@ -142,7 +155,8 @@ func verify(cfg *config.Config, base, prom, jaeger string) error {
 		return errors.New("tail chunk missing from long-document retrieval")
 	}
 	var answer string
-	traceID, err := api("POST", base+"/api/v1/chat", map[string]string{"user_id": id, "session_id": id, "query": "请查询知识库中 " + id + " 的检查建议并简短回答。"}, &answer)
+	memo := "MEMO-" + id
+	traceID, err := api("POST", base+"/api/v1/chat", map[string]string{"user_id": id, "session_id": id, "query": "请查询知识库中 " + id + " 的检查建议并简短回答。本次会话口令是 " + memo + "，请记住。"}, &answer)
 	if err != nil || strings.TrimSpace(answer) == "" || len(traceID) != 32 {
 		return errors.New("Chat answer or Trace ID missing")
 	}
@@ -165,6 +179,16 @@ func verify(cfg *config.Config, base, prom, jaeger string) error {
 	history, err := memory.NewConversationHistoryManager(db).GetSessionHistory(ctx, id, id, 10)
 	if err != nil || len(history) != 2 || history[0].Role != "user" || history[1].Content != answer {
 		return errors.New("MySQL turn not persisted")
+	}
+	if err = memory.NewShortTermMemory(redis, cfg.Redis.Memory).ClearMemory(context.Background(), id, id); err != nil {
+		return errors.New("cold cache setup failed")
+	}
+	var coldAnswer string
+	if _, err = api("POST", base+"/api/v1/chat", map[string]string{"user_id": id, "session_id": id, "query": "请只回复我上一条消息中提供的会话口令。"}, &coldAnswer); err != nil || !strings.Contains(coldAnswer, memo) {
+		return errors.New("MySQL cold context recovery did not recall the session token")
+	}
+	if err = verifyMemoryProcesses(cfg, path, id+"-concurrency"); err != nil {
+		return err
 	}
 	if !eventually(func() bool {
 		var logs []observability.LogEntry
@@ -206,6 +230,82 @@ func verify(cfg *config.Config, base, prom, jaeger string) error {
 	var logResult observability.LogsResult
 	if _, err := api("POST", base+"/api/v1/observability/logs", map[string]any{"trace_id": traceID, "duration_minutes": 5}, &logResult); err != nil || logResult.Summary.Returned == 0 {
 		return errors.New("Pilot bounded log API did not return the Chat trace")
+	}
+	return nil
+}
+
+func memoryWorker(cfg *config.Config, session, prefix string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	redis, err := redisclient.New(ctx, cfg.Redis)
+	if err != nil {
+		return err
+	}
+	defer redis.Close()
+	opts := cfg.Redis.Memory
+	opts.MaxMessages = 100
+	m := memory.NewShortTermMemory(redis, opts)
+	for i := 0; i < 5; i++ {
+		if err = m.SaveMessage(ctx, session, session, types.ChatMessage{Role: "user", Content: fmt.Sprintf("%s-%d", prefix, i)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func verifyMemoryProcesses(cfg *config.Config, path, session string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	redis, err := redisclient.New(ctx, cfg.Redis)
+	if err != nil {
+		return errors.New("concurrency Redis unavailable")
+	}
+	defer redis.Close()
+	opts := cfg.Redis.Memory
+	opts.MaxMessages = 100
+	m := memory.NewShortTermMemory(redis, opts)
+	defer m.ClearMemory(context.Background(), session, session)
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	out := make(chan error, 4)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			cmd := exec.CommandContext(ctx, executable, "-config", path, "-memory-worker", session, "-worker-prefix", fmt.Sprint(i))
+			out <- cmd.Run()
+		}(i)
+	}
+	wg.Wait()
+	close(out)
+	for err := range out {
+		if err != nil {
+			return errors.New("cross-process memory writer failed")
+		}
+	}
+	messages, err := m.GetMessages(ctx, session, session)
+	if err != nil || len(messages) != 20 {
+		return errors.New("concurrent Redis updates lost messages")
+	}
+	seen := map[string]bool{}
+	for _, message := range messages {
+		seen[message.Content] = true
+	}
+	if len(seen) != 20 {
+		return errors.New("concurrent Redis messages duplicated")
+	}
+	summaryCfg := cfg.Redis.Memory
+	summaryCfg.MaxMessages = 2
+	summaryCfg.SummaryRunes = 256
+	compressed := memory.NewShortTermMemory(redis, summaryCfg)
+	if err = compressed.SaveMessage(ctx, session, session, types.ChatMessage{Role: "user", Content: "after compression"}); err != nil {
+		return errors.New("summary write failed")
+	}
+	state, err := compressed.GetContext(ctx, session, session)
+	if err != nil || len(state.Messages) != 2 || state.Summary == "" || len([]rune(state.Summary)) > 256 {
+		return errors.New("real Redis summary was not bounded")
 	}
 	return nil
 }

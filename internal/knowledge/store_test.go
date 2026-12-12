@@ -76,7 +76,7 @@ func (f *esFixture) serve(w http.ResponseWriter, r *http.Request) {
 		if f.legacy {
 			schema = "legacy"
 		}
-		write(map[string]any{"test": map[string]any{"mappings": map[string]any{"_meta": map[string]any{"pilot_schema": schema}, "properties": map[string]any{"embedding": map[string]any{"dims": 3}}}}})
+		write(map[string]any{"test": map[string]any{"mappings": map[string]any{"_meta": map[string]any{"pilot_schema": schema}, "properties": map[string]any{"embedding": map[string]any{"dims": 3}, "doc_id": map[string]any{"type": "keyword"}, "chunk_id": map[string]any{"type": "keyword"}, "version": map[string]any{"type": "keyword"}}}}})
 	case strings.Contains(r.URL.Path, "test_manifests/_doc/"):
 		id := strings.TrimPrefix(r.URL.Path, "/test_manifests/_doc/")
 		old, found := f.manifests[id]

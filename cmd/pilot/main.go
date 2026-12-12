@@ -53,6 +53,7 @@ func main() {
 		slog.Error("initialize observability", "error", err)
 		os.Exit(1)
 	}
+	telemetry.InstallEinoCallbacks()
 
 	redisClient, err := redisclient.New(startupCtx, cfg.Redis)
 	if err != nil {
@@ -86,6 +87,8 @@ func main() {
 		slog.Error("initialize Elasticsearch knowledge store", "error", err)
 		os.Exit(1)
 	}
+	embedder.SetObserver(telemetry)
+	knowledgeStore.SetObserver(telemetry)
 	logStore, err := observability.NewLogStore(startupCtx, cfg.Elasticsearch, cfg.Observability)
 	if err != nil {
 		slog.Error("initialize Elasticsearch runtime log store", "error", err)

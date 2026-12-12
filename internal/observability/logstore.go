@@ -185,6 +185,8 @@ func logStatusError(action string, response *http.Response) error {
 }
 
 type logCore struct {
+	queueMu sync.RWMutex
+	closed  bool
 	store   *LogStore
 	queue   chan LogEntry
 	wg      sync.WaitGroup
@@ -201,6 +203,11 @@ func newLogCore(store *LogStore, queueSize int) *logCore {
 }
 
 func (c *logCore) enqueue(entry LogEntry) {
+	c.queueMu.RLock()
+	defer c.queueMu.RUnlock()
+	if c.closed {
+		return
+	}
 	select {
 	case c.queue <- entry:
 	default:
@@ -222,7 +229,7 @@ func (c *logCore) run() {
 }
 
 func (c *logCore) close(ctx context.Context) error {
-	c.once.Do(func() { close(c.queue) })
+	c.once.Do(func() { c.queueMu.Lock(); c.closed = true; close(c.queue); c.queueMu.Unlock() })
 	done := make(chan struct{})
 	go func() {
 		c.wg.Wait()

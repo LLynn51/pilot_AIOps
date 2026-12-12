@@ -69,9 +69,15 @@ func (c *KnowledgeController) Upsert(g *gin.Context) {
 	req.Content = strings.TrimSpace(req.Content)
 	req.Source = strings.TrimSpace(req.Source)
 	if (req.ID != "" && !validIdentifier(req.ID)) || req.Title == "" || req.Content == "" ||
-		len([]rune(req.Title)) > maxDocumentTitleRunes || len([]rune(req.Content)) > maxDocumentContentRunes {
+		len([]rune(req.Title)) > maxDocumentTitleRunes || len([]rune(req.Content)) > maxDocumentContentRunes || len([]rune(req.Source)) > 300 || len(req.Metadata) > 32 {
 		httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
 		return
+	}
+	for key, value := range req.Metadata {
+		if len([]rune(key)) > 128 || len([]rune(value)) > 1000 {
+			httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
+			return
+		}
 	}
 
 	document, err := c.store.Upsert(g.Request.Context(), knowledge.Document{

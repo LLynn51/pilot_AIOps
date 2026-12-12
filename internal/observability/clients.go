@@ -21,8 +21,6 @@ import (
 	"pilot/internal/config"
 )
 
-var jsonMarshal = json.Marshal
-
 type Sources struct {
 	PrometheusURL string
 	JaegerURL     string

@@ -28,6 +28,7 @@ redis:
   memory:
     ttl: 3600
     max_messages: 20
+    summary_runes: 3000
 
 database:
   host: "mysql"

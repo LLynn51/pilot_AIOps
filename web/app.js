@@ -407,6 +407,7 @@ async function submitChat(event) {
       throw new Error(payload.message || '对话请求失败');
     }
     appendMessage('assistant', payload.data);
+    if (response.headers?.get('X-Context-Degraded') === 'true') appendMessage('system', '部分会话上下文暂不可用，本次回答使用了可用的历史记录。');
   } catch (error) {
     appendMessage('system', error instanceof Error ? error.message : '对话请求失败');
   } finally {

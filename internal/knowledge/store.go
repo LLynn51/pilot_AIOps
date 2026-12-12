@@ -126,10 +126,11 @@ type manifest struct {
 	ChunkCount  int    `json:"chunk_count"`
 }
 type manifestRecord struct {
-	Source manifest `json:"_source"`
-	Found  bool     `json:"found"`
-	Seq    int64    `json:"_seq_no"`
-	Term   int64    `json:"_primary_term"`
+	Error  json.RawMessage `json:"error,omitempty"`
+	Source manifest        `json:"_source"`
+	Found  bool            `json:"found"`
+	Seq    int64           `json:"_seq_no"`
+	Term   int64           `json:"_primary_term"`
 }
 
 func (s *Store) manifestIndex() string { return s.index + "_manifests" }
@@ -536,7 +537,13 @@ func (s *Store) activeVersions(ctx context.Context, items []SearchResult) (map[s
 		return nil, errors.New("incomplete active manifest response")
 	}
 	for _, doc := range result.Docs {
+		if len(doc.Error) > 0 {
+			return nil, errors.New("active manifest query failed")
+		}
 		if doc.Found {
+			if !seen[doc.Source.DocID] || doc.Source.Version == "" {
+				return nil, errors.New("invalid active manifest")
+			}
 			versions[doc.Source.DocID] = doc.Source.Version
 		}
 	}
@@ -747,7 +754,7 @@ func (s *Store) ensureIndex(ctx context.Context) error {
 				return err
 			}
 			m, ok := mappings[s.index]
-			if !ok || m.Mappings.Meta["pilot_schema"] != "chunks_v1" || m.Mappings.Properties["embedding"].Dims != s.dims {
+			if !ok || m.Mappings.Meta["pilot_schema"] != "chunks_v1" || m.Mappings.Properties["embedding"].Dims != s.dims || m.Mappings.Properties["doc_id"].Type != "keyword" || m.Mappings.Properties["chunk_id"].Type != "keyword" || m.Mappings.Properties["version"].Type != "keyword" {
 				return errors.New("knowledge index schema/vector dimension incompatible; migrate to a new index following docs/RAG_MIGRATION.md")
 			}
 		}

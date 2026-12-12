@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -133,7 +134,7 @@ func SummarizeLogs(entries []LogEntry, budget int) LogsResult {
 	for _, entry := range entries {
 		result.Summary.Levels[entry.Level]++
 		// Attributes may include large or nested values. Marshal once rather than budget message alone.
-		encoded, err := jsonMarshal(entry)
+		encoded, err := json.Marshal(entry)
 		if err != nil {
 			result.Summary.Truncated = true
 			continue

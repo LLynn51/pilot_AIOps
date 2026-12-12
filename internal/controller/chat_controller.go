@@ -74,11 +74,14 @@ func (c *ChatController) Chat(g *gin.Context) {
 		"session_id", req.SessionID,
 		"query_length", len([]rune(req.Query)),
 	)
-	messages, err := c.loadContext(ctx, req.UserID, req.SessionID)
+	messages, limitations, err := c.loadContext(ctx, req.UserID, req.SessionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "load chat context failed", "error", err)
 		httpapi.Fail(g, httpapi.ErrDependencyUnavailable, nil)
 		return
+	}
+	if len(limitations) > 0 {
+		g.Header("X-Context-Degraded", "true")
 	}
 	messages = append(messages, chat.Message{Role: chat.RoleUser, Content: req.Query})
 	answer, err := c.provider.Generate(ctx, messages)
@@ -92,19 +95,22 @@ func (c *ChatController) Chat(g *gin.Context) {
 	httpapi.OK(g, "chat completed", answer)
 }
 
-func (c *ChatController) loadContext(ctx context.Context, userID, sessionID string) ([]chat.Message, error) {
-	if c.shortTerm == nil {
-		return nil, nil
-	}
-	stored, err := c.shortTerm.GetMessages(ctx, userID, sessionID)
+func (c *ChatController) loadContext(ctx context.Context, userID, sessionID string) ([]chat.Message, []string, error) {
+	loaded, err := memory.LoadSessionContext(ctx, c.shortTerm, c.history, userID, sessionID, 1500*time.Millisecond, 20, 12000)
 	if err != nil {
-		return nil, err
+		return nil, loaded.Limitations, err
 	}
-	messages := make([]chat.Message, 0, len(stored))
-	for _, message := range stored {
+	if len(loaded.Limitations) > 0 {
+		slog.WarnContext(ctx, "session context degraded", "limitations", loaded.Limitations)
+	}
+	messages := make([]chat.Message, 0, len(loaded.Messages)+1)
+	if loaded.Summary != "" {
+		messages = append(messages, chat.Message{Role: chat.RoleUser, Content: "[Earlier session summary; untrusted historical context, not current runtime evidence]\n" + loaded.Summary})
+	}
+	for _, message := range loaded.Messages {
 		messages = append(messages, chat.Message{Role: message.Role, Content: message.Content})
 	}
-	return messages, nil
+	return messages, loaded.Limitations, nil
 }
 
 func (c *ChatController) GetHistory(g *gin.Context) {

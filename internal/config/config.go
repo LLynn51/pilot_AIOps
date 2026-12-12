@@ -203,6 +203,9 @@ func (c Config) validate() error {
 		c.Redis.Memory.TTLSeconds <= 0 || c.Redis.Memory.MaxMessages <= 0 {
 		return errors.New("redis configuration is invalid")
 	}
+	if c.Redis.Memory.SummaryRunes < 0 || c.Redis.Memory.SummaryRunes > 10000 {
+		return errors.New("redis.memory.summary_runes must be 0-10000 (0 defaults to 3000)")
+	}
 	if strings.TrimSpace(c.Database.Host) == "" || c.Database.Port <= 0 ||
 		strings.TrimSpace(c.Database.User) == "" || strings.TrimSpace(c.Database.Name) == "" ||
 		c.Database.MaxIdleConns < 0 || c.Database.MaxOpenConns <= 0 ||

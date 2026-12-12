@@ -24,10 +24,11 @@ func (r *Runtime) WrapChatProvider(next chat.Provider, model string) chat.Provid
 
 func (p *chatProvider) Generate(ctx context.Context, messages []chat.Message) (string, error) {
 	started := time.Now()
-	ctx, span := otel.Tracer("pilot/chat").Start(ctx, "chat.generate",
+	ctx, span := otel.Tracer("pilot/chat").Start(ctx, "agent.generate",
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(
-			attribute.String("gen_ai.operation.name", "chat"),
+			attribute.String("gen_ai.operation.name", "invoke_agent"),
+			attribute.String("gen_ai.agent.name", "pilot"),
 			attribute.String("gen_ai.request.model", p.model),
 			attribute.Int("gen_ai.request.message_count", len(messages)),
 		),
@@ -37,7 +38,6 @@ func (p *chatProvider) Generate(ctx context.Context, messages []chat.Message) (s
 	p.runtime.chatDuration.Observe(time.Since(started).Seconds())
 	if err != nil {
 		p.runtime.chatRequests.WithLabelValues("error").Inc()
-		span.RecordError(err)
 		span.SetStatus(codes.Error, "chat generation failed")
 		return "", err
 	}

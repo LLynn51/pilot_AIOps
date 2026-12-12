@@ -143,30 +143,37 @@ func (c *ObservabilityController) Overview(g *gin.Context) {
 }
 
 func (c *ObservabilityController) SearchLogs(g *gin.Context) {
-	query := strings.TrimSpace(g.Query("q"))
-	if len([]rune(query)) > 1000 {
-		httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
-		return
-	}
-	level := strings.ToUpper(strings.TrimSpace(g.Query("level")))
-	if level != "" && level != "DEBUG" && level != "INFO" && level != "WARN" && level != "ERROR" {
-		httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
-		return
-	}
-	limit := 50
-	if raw := strings.TrimSpace(g.Query("limit")); raw != "" {
-		parsed, err := strconv.Atoi(raw)
-		if err != nil || parsed < 1 || parsed > 200 {
-			httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
-			return
+	q := observability.Query{Query: g.Query("q"), Level: g.Query("level"), Service: g.Query("service"), TraceID: g.Query("trace_id")}
+	for name, target := range map[string]*int{"limit": &q.Limit, "duration_minutes": &q.DurationMinutes, "output_rune_budget": &q.OutputRunes} {
+		if raw := strings.TrimSpace(g.Query(name)); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil {
+				httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
+				return
+			}
+			*target = value
 		}
-		limit = parsed
 	}
-	entries, err := c.logs.Search(g.Request.Context(), query, level, limit)
+	q, err := q.Normalize()
+	if err != nil {
+		httpapi.Fail(g, httpapi.ErrInvalidArgument, nil)
+		return
+	}
+	var result observability.LogsResult
+	if c.sources != nil {
+		result, err = c.sources.QueryLogs(g.Request.Context(), q)
+	} else {
+		var entries []observability.LogEntry
+		entries, err = c.logs.Search(g.Request.Context(), q.Query, q.Level, q.Limit)
+		result = observability.SummarizeLogs(entries, q.OutputRunes)
+	}
 	if err != nil {
 		slog.ErrorContext(g.Request.Context(), "search runtime logs failed", "error", err)
 		httpapi.Fail(g, httpapi.ErrDependencyUnavailable, nil)
 		return
 	}
-	httpapi.OK(g, "runtime logs loaded", entries)
+	if result.Summary.Truncated {
+		g.Header("X-Log-Truncated", "true")
+	}
+	httpapi.OK(g, "runtime logs loaded", result.Items)
 }

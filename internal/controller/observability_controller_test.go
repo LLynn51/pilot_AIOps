@@ -42,7 +42,7 @@ func TestSearchRuntimeLogsRejectsUnknownLevel(t *testing.T) {
 	router := gin.New()
 	router.GET("/logs", controller.SearchLogs)
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/logs?level=FATAL", nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/logs?level=TRACE", nil))
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, body = %q", recorder.Code, recorder.Body.String())
 	}

@@ -23,6 +23,7 @@ import (
 )
 
 type Runtime struct {
+	ai             *aiMetrics
 	registry       *prometheus.Registry
 	tracerProvider *sdktrace.TracerProvider
 	httpRequests   *prometheus.CounterVec
@@ -69,11 +70,11 @@ func newMetricsRuntime() *Runtime {
 		}, []string{"method", "route"}),
 		chatRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: "pilot", Subsystem: "chat", Name: "requests_total",
-			Help: "Total number of synchronous chat model calls.",
+			Help: "Total number of synchronous Agent executions; see pilot_llm_requests_total for model calls.",
 		}, []string{"status"}),
 		chatDuration: prometheus.NewHistogram(prometheus.HistogramOpts{
 			Namespace: "pilot", Subsystem: "chat", Name: "request_duration_seconds",
-			Help:    "Synchronous chat model call duration in seconds.",
+			Help:    "Synchronous Agent execution duration in seconds.",
 			Buckets: prometheus.DefBuckets,
 		}),
 	}
@@ -81,6 +82,7 @@ func newMetricsRuntime() *Runtime {
 		prometheus.NewGoCollector(), prometheus.NewProcessCollector(prometheus.ProcessCollectorOpts{}),
 		runtime.httpRequests, runtime.httpDuration, runtime.chatRequests, runtime.chatDuration,
 	)
+	runtime.initAI()
 	return runtime
 }
 

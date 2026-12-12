@@ -98,3 +98,13 @@ test('overview renders source limitations and labels from actual data', async ()
   assert.match(nodes.get('#observationNotice').textContent, /logs unavailable/);
   assert.equal(nodes.get('#alertResults').children[0].children[1].textContent, '<unsafe>');
 });
+
+test('empty knowledge results still expose retrieval degradation', async () => {
+  const { nodes } = app(async (url) => ({ ok: true, json: async () => ({ success: true, data: url.includes('search/detailed') ? {
+    items: [], method: 'bm25', degraded: true, limitations: ['vector unavailable'],
+  } : { ready: true } }) }));
+  nodes.get('#knowledgeQuery').value = 'missing';
+  await nodes.get('#knowledgeSearchForm').listeners.submit({ preventDefault() {} });
+  assert.match(nodes.get('#knowledgeNotice').textContent, /vector unavailable/);
+  assert.equal(nodes.get('#knowledgeResults').children.length, 0);
+});

@@ -29,6 +29,9 @@ func (s *sourceStub) QueryLogs(_ context.Context, q observability.Query) (observ
 }
 
 func TestObservationToolsValidateAndPropagateWindow(t *testing.T) {
+	if _, err := NewObservationTools((*sourceStub)(nil)); err == nil {
+		t.Fatal("typed nil source accepted")
+	}
 	source := &sourceStub{}
 	items, err := NewObservationTools(source)
 	if err != nil || len(items) != 7 {

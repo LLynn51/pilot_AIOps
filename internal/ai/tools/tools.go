@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 
 	componenttool "github.com/cloudwego/eino/components/tool"
@@ -37,12 +38,13 @@ type knowledgeInput struct {
 }
 
 type knowledgeFact struct {
-	DocID   string  `json:"doc_id"`
-	ChunkID string  `json:"chunk_id"`
-	Title   string  `json:"title"`
-	Source  string  `json:"source,omitempty"`
-	Content string  `json:"content"`
-	Score   float64 `json:"score"`
+	ContentTruncated bool    `json:"content_truncated"`
+	DocID            string  `json:"doc_id"`
+	ChunkID          string  `json:"chunk_id"`
+	Title            string  `json:"title"`
+	Source           string  `json:"source,omitempty"`
+	Content          string  `json:"content"`
+	Score            float64 `json:"score"`
 }
 
 type knowledgeOutput struct {
@@ -53,21 +55,21 @@ type knowledgeOutput struct {
 
 type logInput struct {
 	Query string `json:"query,omitempty" jsonschema:"description=日志消息或属性关键字，可留空"`
-	Level string `json:"level,omitempty" jsonschema:"description=可选日志级别 INFO、WARN 或 ERROR"`
+	Level string `json:"level,omitempty" jsonschema:"description=可选日志级别 all、DEBUG、INFO、WARN、ERROR、FATAL；warning 是 WARN 别名"`
 	Limit int    `json:"limit,omitempty" jsonschema:"description=返回条数，范围 1 到 20"`
 }
 
 type healthInput struct{}
 
 func New(deps Dependencies) ([]componenttool.BaseTool, error) {
-	if deps.Knowledge == nil || deps.Logs == nil || deps.Health == nil {
+	if nilDependency(deps.Knowledge) || nilDependency(deps.Logs) || nilDependency(deps.Health) {
 		return nil, fmt.Errorf("agent tool dependencies are incomplete")
 	}
 	knowledgeTool, err := toolutils.InferTool("search_knowledge",
 		"检索内部运维手册、故障案例和最佳实践。需要历史经验或标准步骤时调用。",
 		func(ctx context.Context, input knowledgeInput) (knowledgeOutput, error) {
 			input.Query = strings.TrimSpace(input.Query)
-			if input.Query == "" {
+			if input.Query == "" || len([]rune(input.Query)) > 1000 || input.Limit < 0 || input.Limit > 5 {
 				return knowledgeOutput{}, fmt.Errorf("query is required")
 			}
 			limit := clamp(input.Limit, 3, 1, 5)
@@ -89,11 +91,13 @@ func New(deps Dependencies) ([]componenttool.BaseTool, error) {
 				return knowledgeOutput{}, err
 			}
 			facts := make([]knowledgeFact, 0, len(results))
+			snippetBudget := 10000 / max(1, len(results))
 			for _, result := range results {
 				facts = append(facts, knowledgeFact{
-					DocID: result.Document.DocID, ChunkID: result.Document.ChunkID,
-					Title: result.Document.Title, Source: result.Document.Source,
-					Content: truncate(result.Document.Content, 4000), Score: result.Score,
+					ContentTruncated: len([]rune(result.Document.Content)) > snippetBudget,
+					DocID:            result.Document.DocID, ChunkID: result.Document.ChunkID,
+					Title: truncate(result.Document.Title, 200), Source: truncate(result.Document.Source, 300),
+					Content: truncate(result.Document.Content, snippetBudget), Score: result.Score,
 				})
 			}
 			output.Items = facts
@@ -104,12 +108,19 @@ func New(deps Dependencies) ([]componenttool.BaseTool, error) {
 	}
 	logTool, err := toolutils.InferTool("search_runtime_logs",
 		"检索 Pilot 结构化运行日志。需要确认近期错误、请求上下文或 Trace ID 时调用。",
-		func(ctx context.Context, input logInput) ([]observability.LogEntry, error) {
-			level := strings.ToUpper(strings.TrimSpace(input.Level))
-			if level != "" && level != "INFO" && level != "WARN" && level != "ERROR" {
-				return nil, fmt.Errorf("unsupported log level %q", level)
+		func(ctx context.Context, input logInput) (observability.LogsResult, error) {
+			if input.Limit < 0 || input.Limit > 20 {
+				return observability.LogsResult{}, fmt.Errorf("limit must be 1-20")
 			}
-			return deps.Logs.Search(ctx, strings.TrimSpace(input.Query), level, clamp(input.Limit, 10, 1, 20))
+			q, err := (observability.Query{Query: input.Query, Level: input.Level, Limit: clamp(input.Limit, 10, 1, 20)}).Normalize()
+			if err != nil {
+				return observability.LogsResult{}, err
+			}
+			entries, err := deps.Logs.Search(ctx, q.Query, q.Level, q.Limit)
+			if err != nil {
+				return observability.LogsResult{}, err
+			}
+			return observability.SummarizeLogs(entries, q.OutputRunes), nil
 		})
 	if err != nil {
 		return nil, fmt.Errorf("create runtime log tool: %w", err)
@@ -123,6 +134,18 @@ func New(deps Dependencies) ([]componenttool.BaseTool, error) {
 		return nil, fmt.Errorf("create health tool: %w", err)
 	}
 	return []componenttool.BaseTool{knowledgeTool, logTool, healthTool}, nil
+}
+
+func nilDependency(value any) bool {
+	if value == nil {
+		return true
+	}
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Func, reflect.Slice, reflect.Chan:
+		return v.IsNil()
+	}
+	return false
 }
 
 func clamp(value, fallback, minimum, maximum int) int {

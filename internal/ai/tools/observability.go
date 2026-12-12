@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -20,7 +21,7 @@ type ObservationSource interface {
 }
 
 func NewObservationTools(source ObservationSource) ([]componenttool.BaseTool, error) {
-	if source == nil {
+	if nilDependency(source) {
 		return nil, fmt.Errorf("observability source required")
 	}
 	type handler func(context.Context, observability.Query) (any, error)
@@ -63,7 +64,18 @@ func NewObservationTools(source ObservationSource) ([]componenttool.BaseTool, er
 			if err != nil {
 				return nil, err
 			}
-			return run(ctx, q)
+			value, err := run(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				return nil, err
+			}
+			if len([]rune(string(encoded))) > q.OutputRunes {
+				return nil, fmt.Errorf("tool output exceeds output_rune_budget; narrow query or lower limit")
+			}
+			return value, nil
 		})
 		if err != nil {
 			return nil, err

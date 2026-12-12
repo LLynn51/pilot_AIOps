@@ -96,7 +96,7 @@ func (m *ConversationHistoryManager) GetSessionHistory(ctx context.Context, user
 	}
 	var history []ConversationHistory
 	err := m.db.WithContext(ctx).Where("user_id = ? AND session_id = ?", userID, sessionID).
-		Order("created_at DESC").Limit(limit).Find(&history).Error
+		Order("id DESC").Limit(limit).Find(&history).Error
 	if err != nil {
 		return nil, err
 	}

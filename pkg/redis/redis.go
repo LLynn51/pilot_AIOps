@@ -38,6 +38,35 @@ func (c *Client) SetJSON(ctx context.Context, key string, value any, expiration 
 	return nil
 }
 
+// UpdateJSON uses optimistic transactions across processes, not just a process-local mutex.
+func (c *Client) UpdateJSON(ctx context.Context, key string, expiration time.Duration, update func(json.RawMessage) (any, error)) error {
+	for attempt := 0; attempt < 16; attempt++ {
+		err := c.rdb.Watch(ctx, func(tx *goredis.Tx) error {
+			raw, err := tx.Get(ctx, key).Bytes()
+			if err != nil && err != goredis.Nil {
+				return err
+			}
+			next, err := update(raw)
+			if err != nil {
+				return err
+			}
+			body, err := json.Marshal(next)
+			if err != nil {
+				return err
+			}
+			_, err = tx.TxPipelined(ctx, func(pipe goredis.Pipeliner) error { pipe.Set(ctx, key, body, expiration); return nil })
+			return err
+		}, key)
+		if err != goredis.TxFailedErr {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return fmt.Errorf("memory update contention exceeded retry budget")
+}
+
 func (c *Client) GetJSON(ctx context.Context, key string, destination any) error {
 	data, err := c.rdb.Get(ctx, key).Bytes()
 	if err != nil {

@@ -20,11 +20,20 @@ import (
 )
 
 type DashScope struct {
+	observer interface {
+		RecordEmbedding(string, time.Duration, error)
+	}
 	apiKey     string
 	baseURL    string
 	model      string
 	dimensions int
 	client     *http.Client
+}
+
+func (e *DashScope) SetObserver(observer interface {
+	RecordEmbedding(string, time.Duration, error)
+}) {
+	e.observer = observer
 }
 
 var _ einoembedding.Embedder = (*DashScope)(nil)
@@ -62,10 +71,17 @@ func (e *DashScope) EmbedQuery(ctx context.Context, text string) ([]float64, err
 	return vectors[0], nil
 }
 
-func (e *DashScope) embed(ctx context.Context, texts []string, textType string) ([][]float64, error) {
+func (e *DashScope) embed(ctx context.Context, texts []string, textType string) (output [][]float64, err error) {
+	started := time.Now()
+	defer func() {
+		if e.observer != nil {
+			e.observer.RecordEmbedding(e.model, time.Since(started), err)
+		}
+	}()
 	ctx, span := otel.Tracer("pilot/embedding").Start(ctx, "embedding."+textType)
 	defer span.End()
 	span.SetAttributes(
+		attribute.String("gen_ai.operation.name", "embeddings"),
 		attribute.String("gen_ai.request.model", e.model),
 		attribute.String("gen_ai.embedding.text_type", textType),
 		attribute.Int("gen_ai.embedding.input_count", len(texts)),
@@ -96,15 +112,13 @@ func (e *DashScope) embed(ctx context.Context, texts []string, textType string) 
 	request.Header.Set("Content-Type", "application/json")
 	response, err := e.client.Do(request)
 	if err != nil {
-		span.RecordError(err)
 		span.SetStatus(codes.Error, "embedding request failed")
 		return nil, fmt.Errorf("call DashScope embedding: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		contents, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
 		span.SetStatus(codes.Error, "embedding upstream error")
-		return nil, fmt.Errorf("call DashScope embedding: status %d: %s", response.StatusCode, strings.TrimSpace(string(contents)))
+		return nil, fmt.Errorf("call DashScope embedding: status %d", response.StatusCode)
 	}
 	var result struct {
 		Output struct {
@@ -121,11 +135,13 @@ func (e *DashScope) embed(ctx context.Context, texts []string, textType string) 
 		return nil, fmt.Errorf("embedding count = %d, want %d", len(result.Output.Embeddings), len(texts))
 	}
 	vectors := make([][]float64, len(texts))
+	seen := make([]bool, len(texts))
 	for _, item := range result.Output.Embeddings {
-		if item.Index < 0 || item.Index >= len(vectors) || len(item.Embedding) != e.dimensions {
+		if item.Index < 0 || item.Index >= len(vectors) || len(item.Embedding) != e.dimensions || seen[item.Index] {
 			return nil, errors.New("DashScope returned an invalid embedding")
 		}
 		vectors[item.Index] = item.Embedding
+		seen[item.Index] = true
 	}
 	return vectors, nil
 }
