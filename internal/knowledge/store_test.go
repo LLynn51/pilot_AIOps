@@ -309,6 +309,17 @@ func TestLegacySchemaFailsWithMigrationInstructions(t *testing.T) {
 	}
 }
 
+func TestPartialShardResultsAreNotPresentedAsCompleteRecall(t *testing.T) {
+	for _, body := range []string{`{"timed_out":true,"hits":{"hits":[]}}`, `{"_shards":{"failed":1},"hits":{"hits":[]}}`} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }))
+		s := &Store{baseURL: server.URL, index: "test", client: server.Client()}
+		if _, err := s.search(context.Background(), map[string]any{}); err == nil {
+			t.Fatal("partial recall hidden")
+		}
+		server.Close()
+	}
+}
+
 func TestReciprocalRankFusionUsesChunkIdentity(t *testing.T) {
 	a := SearchResult{Document: Document{ID: "same", ChunkID: "a"}, Score: 10}
 	b := SearchResult{Document: Document{ID: "same", ChunkID: "b"}, Score: 8}

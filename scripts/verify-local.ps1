@@ -1,4 +1,4 @@
-param([string]$RuntimeImage = "pilot-pilot:latest")
+param([string]$RuntimeImage = "pilot-pilot:latest", [switch]$SkipE2E)
 $ErrorActionPreference = "Stop"
 # Offline build uses only an already-installed runtime image. Production Dockerfile stays reproducible.
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,8 +26,10 @@ COPY manifest /app/manifest
   if ($LASTEXITCODE -ne 0) { throw "Local runtime image build failed" }
   docker compose up -d --no-build --wait --wait-timeout 120 pilot prometheus
   if ($LASTEXITCODE -ne 0) { throw "Pilot start failed" }
-  docker compose exec -T pilot /app/e2echeck -config /app/manifest/config/config.docker.yaml
-  if ($LASTEXITCODE -ne 0) { throw "E2E verification failed" }
+  if (-not $SkipE2E) {
+    docker compose exec -T pilot /app/e2echeck -config /app/manifest/config/config.docker.yaml
+    if ($LASTEXITCODE -ne 0) { throw "E2E verification failed" }
+  } else { Write-Host "Pilot started; E2E explicitly skipped" }
 } finally {
   $env:GOOS = $previousGoos
   $env:CGO_ENABLED = $previousCgo

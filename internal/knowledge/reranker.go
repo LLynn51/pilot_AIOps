@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"pilot/internal/ai/chat"
@@ -14,6 +15,7 @@ import (
 type ModelReranker struct {
 	Provider     chat.Provider
 	SystemPrompt string
+	Timeout      time.Duration
 }
 
 func (r ModelReranker) Rerank(ctx context.Context, query string, items []SearchResult) (map[string]float64, error) {
@@ -36,11 +38,18 @@ func (r ModelReranker) Rerank(ctx context.Context, query string, items []SearchR
 		allowed[item.Document.ChunkID] = true
 	}
 	body, _ := json.Marshal(map[string]any{"query": query, "candidates": candidates})
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	timeout := r.Timeout
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	answer, err := r.Provider.Generate(ctx, []chat.Message{{Role: chat.RoleSystem, Content: r.SystemPrompt}, {Role: chat.RoleUser, Content: string(body)}})
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("reranker_timeout: %w", ctx.Err())
+		}
+		return nil, errors.New("reranker_upstream_error")
 	}
 	raw := strings.TrimSpace(answer)
 	if strings.HasPrefix(raw, "```json\n") && strings.HasSuffix(raw, "```") {

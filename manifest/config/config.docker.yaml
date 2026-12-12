@@ -66,3 +66,4 @@ rag:
   candidate_multiplier: 3
   max_chunks_per_doc: 2
   reranker_mode: lexical
+  rerank_timeout: 60

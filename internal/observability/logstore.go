@@ -109,6 +109,10 @@ func (s *LogStore) SearchQuery(ctx context.Context, q Query) ([]LogEntry, error)
 		return nil, logStatusError("search runtime logs", response)
 	}
 	var result struct {
+		TimedOut bool `json:"timed_out"`
+		Shards   struct {
+			Failed int `json:"failed"`
+		} `json:"_shards"`
 		Hits struct {
 			Hits []struct {
 				Source LogEntry `json:"_source"`
@@ -117,6 +121,9 @@ func (s *LogStore) SearchQuery(ctx context.Context, q Query) ([]LogEntry, error)
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&result); err != nil {
 		return nil, fmt.Errorf("decode runtime log search: %w", err)
+	}
+	if result.TimedOut || result.Shards.Failed > 0 {
+		return nil, fmt.Errorf("runtime log search returned partial shard results")
 	}
 	entries := make([]LogEntry, 0, len(result.Hits.Hits))
 	for _, hit := range result.Hits.Hits {

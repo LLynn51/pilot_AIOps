@@ -259,7 +259,7 @@ function appendMessage(role, content) {
 
 function resetMessages() {
   chatMessages.replaceChildren();
-  appendMessage('system', '同步 ReAct Agent 已接入知识检索、运行日志与依赖健康检查工具，并保留 Redis/MySQL 会话记忆。');
+  appendMessage('system', '按需查询知识、告警、指标、日志与调用链；会话支持摘要和历史恢复。');
 }
 
 function renderKnowledgeResults(results) {

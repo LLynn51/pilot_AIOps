@@ -61,18 +61,22 @@ type AgentConfig struct {
 }
 
 type RAGConfig struct {
-	ChunkSize           int    `yaml:"chunk_size"`
-	ChunkOverlap        int    `yaml:"chunk_overlap"`
-	CandidateMultiplier int    `yaml:"candidate_multiplier"`
-	MaxChunksPerDoc     int    `yaml:"max_chunks_per_doc"`
-	RerankerMode        string `yaml:"reranker_mode"`
+	RerankTimeoutSeconds int    `yaml:"rerank_timeout"`
+	ChunkSize            int    `yaml:"chunk_size"`
+	ChunkOverlap         int    `yaml:"chunk_overlap"`
+	CandidateMultiplier  int    `yaml:"candidate_multiplier"`
+	MaxChunksPerDoc      int    `yaml:"max_chunks_per_doc"`
+	RerankerMode         string `yaml:"reranker_mode"`
 }
 
 func DefaultRAG() RAGConfig {
-	return RAGConfig{ChunkSize: 800, ChunkOverlap: 120, CandidateMultiplier: 3, MaxChunksPerDoc: 2, RerankerMode: "lexical"}
+	return RAGConfig{ChunkSize: 800, ChunkOverlap: 120, CandidateMultiplier: 3, MaxChunksPerDoc: 2, RerankerMode: "lexical", RerankTimeoutSeconds: 60}
 }
 
 func (c RAGConfig) Validate() error {
+	if c.RerankTimeoutSeconds < 1 || c.RerankTimeoutSeconds > 120 {
+		return errors.New("rag.rerank_timeout must be 1-120 seconds")
+	}
 	if c.ChunkSize < 64 || c.ChunkSize > 5000 || c.ChunkOverlap < 0 || c.ChunkOverlap >= c.ChunkSize || c.CandidateMultiplier < 1 || c.CandidateMultiplier > 10 || c.MaxChunksPerDoc < 1 || c.MaxChunksPerDoc > 50 {
 		return errors.New("invalid rag budgets")
 	}

@@ -470,14 +470,26 @@ func (s *Store) SearchDetailed(ctx context.Context, query string, limit int) (re
 			}
 		}
 		if rerankErr != nil {
+			reason := "invalid_output"
+			if errors.Is(rerankErr, context.DeadlineExceeded) || errors.Is(rerankErr, context.Canceled) {
+				reason = "timeout"
+			} else if rerankErr.Error() == "reranker_upstream_error" {
+				reason = "upstream_error"
+			} else if s.reranker == nil {
+				reason = "not_configured"
+			}
+			slog.WarnContext(ctx, "model reranker failed; lexical fallback", "reason", reason)
 			report.Degraded = true
-			report.Limitations = append(report.Limitations, "model reranker unavailable; lexical fallback")
+			report.Limitations = append(report.Limitations, "model reranker unavailable ("+reason+"); lexical fallback")
 		} else {
 			for i := range report.Items {
 				report.Items[i].RerankScore = scores[report.Items[i].Document.ChunkID]
 				report.Items[i].Score = report.Items[i].RerankScore + report.Items[i].RRFScore*0.01
 			}
 		}
+	}
+	if ctx.Err() != nil {
+		return report, ctx.Err()
 	}
 	sort.SliceStable(report.Items, func(i, j int) bool {
 		if report.Items[i].Score == report.Items[j].Score {
@@ -563,6 +575,10 @@ func (s *Store) search(ctx context.Context, payload any) ([]SearchResult, error)
 		return nil, statusError("search chunks", r)
 	}
 	var result struct {
+		TimedOut bool `json:"timed_out"`
+		Shards   struct {
+			Failed int `json:"failed"`
+		} `json:"_shards"`
 		Hits struct {
 			Hits []struct {
 				Score  float64  `json:"_score"`
@@ -572,6 +588,9 @@ func (s *Store) search(ctx context.Context, payload any) ([]SearchResult, error)
 	}
 	if err = decodeResponse(r, &result); err != nil {
 		return nil, err
+	}
+	if result.TimedOut || result.Shards.Failed > 0 {
+		return nil, errors.New("knowledge recall returned partial shard results")
 	}
 	items := make([]SearchResult, 0, len(result.Hits.Hits))
 	for _, hit := range result.Hits.Hits {

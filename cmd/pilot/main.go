@@ -102,7 +102,7 @@ func main() {
 	}
 	shortTerm := memory.NewShortTermMemory(redisClient, cfg.Redis.Memory)
 	chatModel.SetSystemPrompt(catalog.ModelSystem)
-	knowledgeStore.SetReranker(knowledge.ModelReranker{Provider: chatModel, SystemPrompt: catalog.RerankerSystem})
+	knowledgeStore.SetReranker(knowledge.ModelReranker{Provider: chatModel, SystemPrompt: catalog.RerankerSystem, Timeout: time.Duration(cfg.RAG.RerankTimeoutSeconds) * time.Second})
 	history := memory.NewConversationHistoryManager(db)
 	healthChecker := health.NewChecker("pilot-api",
 		health.Dependency{Name: "redis", Check: redisClient.Ping},
